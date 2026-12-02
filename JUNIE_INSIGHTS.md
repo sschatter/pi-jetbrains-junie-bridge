@@ -342,7 +342,6 @@ The integer values represent `[maxOutputTokens, maxContextTokens]`. When only on
 | `gemini-3.1-flash-lite` | null | 1,048,576 | 0.25 / 1.5 |
 | `gemini-3.5-flash` | null | 1,048,576 | 1.5 / 9.0 |
 | `gemini-3.5-flash-lite` | null | 1,048,576 | 0.25 / 1.5 |
-| `gemini-3.6-flash` | null | 1,048,576 | 0.75 / 3.75 |
 | `gemini-3.7-flash` | null | 1,048,576 | 0.4 / 2.4 |
 | `gemini-3.8-flash` | null | 1,048,576 | 0.75 / 3.75 |
 
@@ -443,6 +442,8 @@ When updating to a new Junie CLI version:
 
 | Bridge update | Junie CLI version | Changes |
 |--------------|-------------------|----------|
+| 2026-12-02 (3) | v26.11.4 (release) | Catalog follow-up to the first `/junie test` run: removed `gemini-3.6-flash` (404 `Model not found for tag` — gone from the live backend, the llm24.net catalog, and the new CLI's `LLM.class`/`ModelOption$Specific` alike) and added `gemini-4-neon` (live 200 on the Vertex route, verified with a full answer; 1,048,576 context per bytecode, prices 0.25 / 1.5 / 0.025). |
+| 2026-12-02 (2) | v26.11.4 (release) | Added `/junie test` — `GET /junie/test` on the bridge probes every registered model in parallel with one minimal prompt (`Reply with the single word: ok`, 16 output tokens, no streaming) via the same routes/headers a real request would use; per-family payload (Responses/messages/generateContent), per-request 20 s timeout, auth from the request header or the cached `lastAuthHeader`. A full sweep costs a few credits and takes ~4 s wall time. First run found `gemini-3.6-flash` dead upstream (404 `Model not found for tag`). |
 | 2026-12-02 | v26.11.4 (release) | Removed `junie-lite` — the free Qwen vLLM route is dead (`Model not found for tag: Qwen/Qwen3.6-27B-FP8`). The CLI now defines Lite as `GPT_6_LUNA.servedAs("junie-lite/gpt-6-luna")` on `/v1/responses`, but the wire-name 404s and `gpt-6-luna` reached with a subscription token bills credits regardless of `X-Forced-License-Free` — the free entitlement is not reachable with the bridge's OAuth token. |
 | 2026-11-18 (2) | v4020.10 (release) | Synced the catalog with the CLI's `ModelOption$Specific` (12th constructor arg = `isDeprecated`): added 12 models (`claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-opus-5-5`, `claude-fable-5-2`, `openai-gpt-6-luna`, `openai-gpt-6-sol`, `openai-gpt-6-1-sol`, `openai-gpt-6-1-terra`, `grok-4-7`, `gemini-4-argon`, `gemini-4-carbon`, `gemini-4-hydrogen` — all probed live, 200s) and removed the 17 Junie-deprecated/unsold ones (`claude-sonnet-4-6`, `claude-opus-4-6/-4-7/-4-8`, `claude-fable-5`, `openai-gpt-5-2/-5-4/-5-5`, `grok-4-3/-4-5`, `gemini-3-flash-preview`, `gemini-3.5-flash`, `gemini-3.1-pro-preview`, `gemini-3.1-flash-lite`, `gemini-3.5-flash-lite`). `gpt-6.1-terra` has 1,050,000 context per its bytecode `ModelCapabilities` (the odd one out). |
 | 2026-11-18 | v4020.10 (release) | Added `junie-lite` — the free tier (Qwen/Qwen3.6-27B-FP8 via `X-LLM-Model: jbai` on `/llm/vllm/v1/chat/completions`). Context is 262144 shared (not the 1M the bytecode's ldc list suggests — constructor-slot trap), requests above 2 MB get a 413 (declared to pi via `inputLimits`), and neither `X-Forced-License-Free` nor `X-Accept-Release-License` is needed (the latter actively breaks the request). Updated `Grazie-Agent` version to 4020.10. |

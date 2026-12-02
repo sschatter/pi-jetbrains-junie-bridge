@@ -17,7 +17,7 @@ Once authenticated, run `/model` to select a model provided by the junie bridge.
 - **OAuth login** — browser-based JetBrains authentication with automatic token refresh
 - **Balance tracking** — session cost and remaining balance shown in Pi's status line (see footer) while a Junie model is selected
   ![Screnshot showcasing balance tracking](./docs/balance_tracking.png)
-- **`/junie` command** — check proxy status, balance, and available models from within Pi
+- **`/junie` command** — check proxy status, balance, and available models from within Pi; `/junie test` probes every model with a minimal live prompt (costs a few credits)
   ![Screnshot showcasing the `junie` command](./docs/junie_command.png)
 - **Automatic context compaction** — when a conversation outgrows the model's context
   window, Pi compacts it and retries instead of failing. This works out of the box for
@@ -55,12 +55,12 @@ The list below is mostly in sync with the models Junie itself offers, as publish
 - `grok-4-7`
 
 **Google:**
-- `gemini-3.6-flash`
 - `gemini-3.7-flash`
 - `gemini-3.8-flash`
 - `gemini-4-argon`
 - `gemini-4-carbon`
 - `gemini-4-hydrogen`
+- `gemini-4-neon`
 
 Missing models:
 - **`junie-lite`** — the free tier is no longer reachable with a subscription OAuth token: it uses gpt6-luna internally, but calling it still consumes paid tokens.

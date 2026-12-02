@@ -239,22 +239,31 @@ export default async function (pi: ExtensionAPI) {
   // older in-flight fetches still finish but their result is dropped.
   let statusToken: object | undefined;
 
-  type BalanceSnapshot = { balanceLeft: number; balanceUnit: unknown };
+  type BalanceSnapshot = {
+    balanceLeft: number;
+    balanceUnit: unknown;
+    licenseType?: string;
+    error?: {message: string};
+  };
 
-  async function fetchBalance(ctx: ExtensionContext): Promise<BalanceSnapshot | undefined> {
+  /** Bearer headers for bridge-internal calls — resolved from the provider key,
+   *  like fetchBalance. */
+  async function authHeaders(ctx: ExtensionContext): Promise<Record<string, string>> {
+    const apiKey = await ctx.modelRegistry.getApiKeyForProvider("junie");
+    return apiKey ? {Authorization: `Bearer ${apiKey}`} : {};
+  }
+
+  /** Balance snapshot from the bridge (or null) — shared by the status line,
+   *  the /junie report and the test command's before/after readings. */
+  async function fetchBalance(ctx: ExtensionContext): Promise<BalanceSnapshot | null> {
     try {
-      // The proxy can reuse the auth header of the last chat request, but
-      // before the first turn there is none — so resolve the key like /junie.
-      const apiKey = await ctx.modelRegistry.getApiKeyForProvider("junie");
       const res = await fetch(`http://localhost:${port}/junie/balance`, {
-        headers: apiKey ? {Authorization: `Bearer ${apiKey}`} : {},
+        headers: await authHeaders(ctx),
       });
-      if (!res.ok) return;
-      const {balanceLeft, balanceUnit} = await res.json();
-      if (typeof balanceLeft !== "number") return;
-      return {balanceLeft, balanceUnit};
+      if (!res.ok) return null;
+      return await res.json();
     } catch {
-      return; // best-effort — don't spam errors for a status line
+      return null; // best-effort — don't spam errors for a status line
     }
   }
 
@@ -283,7 +292,7 @@ export default async function (pi: ExtensionAPI) {
     }
 
     const snap = await fetchBalance(ctx);
-    if (!snap || statusToken !== token) return;
+    if (!snap || typeof snap.balanceLeft !== "number" || statusToken !== token) return;
     try {
       applyBalanceStatus(ctx, snap);
     } catch {
@@ -389,22 +398,17 @@ export default async function (pi: ExtensionAPI) {
     ];
   }
 
-  async function buildReport(ctx: ExtensionCommandContext): Promise<string> {
+  async function buildReport(
+    ctx: ExtensionCommandContext,
+    opts?: {skipModels?: boolean; balanceInfo?: BalanceSnapshot | null},
+  ): Promise<string> {
     try {
-      const apiKey = await ctx.modelRegistry.getApiKeyForProvider("junie");
-      const balanceHeaders: Record<string, string> = {};
-      if (apiKey) balanceHeaders["Authorization"] = `Bearer ${apiKey}`;
+      const modelsRes = opts?.skipModels
+        ? null
+        : await fetch(`http://localhost:${port}/v1/models`);
+      const modelsInfo = modelsRes && modelsRes.ok ? await modelsRes.json().catch(() => null) : null;
 
-      // The balance round-trip dominates the command's latency, so everything
-      // it doesn't depend on is fetched alongside it rather than after it.
-      const [balanceRes, modelsRes] = await Promise.all([
-        fetch(`http://localhost:${port}/junie/balance`, {headers: balanceHeaders}),
-        fetch(`http://localhost:${port}/v1/models`),
-      ]);
-
-      // Read the body either way — on failure it carries the reason
-      const balanceInfo = await balanceRes.json().catch(() => null);
-      const modelsInfo = modelsRes.ok ? await modelsRes.json() : null;
+      const balanceInfo = opts?.balanceInfo ?? await fetchBalance(ctx);
 
       const lines = reportHeader();
       lines.push("");
@@ -413,19 +417,6 @@ export default async function (pi: ExtensionAPI) {
         const money = makeAmountFormatter(balanceInfo.balanceUnit);
         lines.push(`**Balance:** ${money(balanceInfo.balanceLeft)} remaining`);
 
-        // Detailed split — only present when the Grazie QuotaAPI answered
-        const quota = balanceInfo.quota;
-        if (quota?.tariff) {
-          const refill = formatDate(quota.refill?.next);
-          lines.push(
-            `- Tariff: ${money(quota.tariff.available)} of ${money(quota.tariff.maximum)}` +
-            (refill ? ` · refills ${refill}` : ""),
-          );
-        }
-        if (quota?.topUp?.maximum) {
-          lines.push(`- Top-up: ${money(quota.topUp.available)} of ${money(quota.topUp.maximum)}`);
-        }
-
         if (startBalance != null) {
           lines.push(`**Session usage:** −${money(startBalance - balanceInfo.balanceLeft)}`);
         }
@@ -433,8 +424,6 @@ export default async function (pi: ExtensionAPI) {
         if (balanceInfo.licenseType) {
           lines.push("");
           lines.push(`**License type:** \`${balanceInfo.licenseType}\``);
-          const until = formatDate(quota?.until);
-          if (until) lines.push(`- Valid until ${until}`);
           if (balanceInfo.licenseType === "TRIAL") {
             lines.push(
               "*Unexpected license type? Junie may hand out free trial credits on top of your paid subscription." +
@@ -466,11 +455,72 @@ export default async function (pi: ExtensionAPI) {
     }
   }
 
-  // /junie command for debugging and status
+  async function buildTestReport(ctx: ExtensionCommandContext): Promise<string> {
+    // In test mode the health check subsumes the plain model list — it shows
+    // every model AND whether it answers — so buildReport skips that section.
+    // The balance is read before and after the probes: they cost credits, so a
+    // single concurrent reading would be neither pre- nor post-test — and the
+    // delta makes the "costs a few credits" caveat concrete.
+    const before = await fetchBalance(ctx);
+    const testSection = await buildHealthSection(ctx);
+    const after = await fetchBalance(ctx);
+
+    const base = await buildReport(ctx, {
+      skipModels: true,
+      balanceInfo: after ?? before,
+    });
+    return [base, "", testSection, "", costLine(before, after)].filter(Boolean).join("\n");
+  }
+
+  /** `**Test cost:** $0.001` — only when both readings succeeded and the
+   *  probes actually consumed something. */
+  function costLine(before: BalanceSnapshot | null, after: BalanceSnapshot | null): string | undefined {
+    if (before?.balanceLeft == null || after?.balanceLeft == null) return undefined;
+    const spent = before.balanceLeft - after.balanceLeft;
+    if (spent <= 0) return undefined;
+    const money = makeAmountFormatter(after.balanceUnit ?? before.balanceUnit);
+    return `**Test cost:** ${money(spent)}`;
+  }
+
+  async function buildHealthSection(ctx: ExtensionCommandContext): Promise<string> {
+    try {
+      const res = await fetch(`http://localhost:${port}/junie/test`, {
+        headers: await authHeaders(ctx),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => null);
+        return [
+          `**Model health check:** failed — ${err?.error?.message ?? `HTTP ${res.status}`}`,
+          "*If this persists, run /login to re-authenticate.*",
+        ].join("\n");
+      }
+
+      const {results, totalMs} = (await res.json()) as {
+        results: Array<{id: string; ok: boolean; status: number; latencyMs: number; error?: string}>;
+        totalMs: number;
+      };
+
+      const lines = [];
+      const okCount = results.filter((r) => r.ok).length;
+      lines.push(`**Model health check:** ${okCount}/${results.length} OK · ${(totalMs / 1000).toFixed(1)}s`);
+      for (const r of results) {
+        const mark = r.ok ? "✓" : "✗";
+        const latency = `${(r.latencyMs / 1000).toFixed(1)}s`;
+        const detail = r.ok ? latency : `HTTP ${r.status} in ${latency}${r.error ? ` — ${r.error.split("\n")[0].slice(0, 120)}` : ""}`;
+        lines.push(`- ${mark} ${r.id} — ${detail}`);
+      }
+      return lines.join("\n");
+    } catch (e) {
+      return `**Model health check:** error — ${e instanceof Error ? e.message : String(e)}`;
+    }
+  }
+
+  // /junie command for debugging and status; "test" arg probes every model live
   pi.registerCommand("junie", {
-    description: "Show Junie proxy status, balance, and connectivity info",
+    description: "Show Junie proxy status, balance, and connectivity info (/junie test probes all models)",
     async handler(args, ctx) {
-      const pending = buildReport(ctx);
+      const isTest = args?.trim() === "test";
+      const pending = isTest ? buildTestReport(ctx) : buildReport(ctx);
 
       // pi.sendMessage() would be simpler, but every custom message is converted
       // into a user message for the LLM (convertToLlm in pi's core/messages) —
@@ -486,8 +536,9 @@ export default async function (pi: ExtensionAPI) {
       // The balance call goes upstream to Grazie and takes a second or two.
       // Waiting for it before opening the overlay makes the command feel stuck,
       // so the overlay opens on the local facts and fills itself in.
-      const placeholder = [...reportHeader(), "", "**Balance:** loading…"];
-      placeholder.push("", "**Models:** loading…");
+      const placeholder = isTest
+        ? [...reportHeader(), "", "**Balance:** loading…", "", "**Model health check:** probing all models… (this costs a few credits)"]
+        : [...reportHeader(), "", "**Balance:** loading…", "", "**Models:** loading…"];
 
       const report = createLiveReport(placeholder.join("\n"));
       void pending.then((markdown) => report.set(markdown));
