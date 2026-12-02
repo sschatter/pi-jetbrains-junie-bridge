@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import type { ReadableStreamDefaultReader } from 'node:stream/web'
 import { KNOWN_GRAZIE_MODELS } from './models'
 
 type Headers = Record<string, string>
@@ -280,11 +281,11 @@ async function forwardAnthropic(payload: ModelPayload, authHeader: string) {
 function extractErrorMessage(e: unknown): string {
   const err = e as Error & { cause?: Error & { code?: string; cause?: Error } }
   const parts: string[] = [err?.message ?? String(e)]
-  const cause = err?.cause as (Error & { code?: string; cause?: Error }) | undefined
+  const cause = err?.cause
   if (cause) {
     parts.push(cause.message ?? String(cause))
     if (cause.code) parts.push(`code=${cause.code}`)
-    const inner = cause.cause as Error | undefined
+    const inner = cause.cause
     if (inner) parts.push(inner.message ?? String(inner))
   }
   return parts.filter(Boolean).join(' — ')
@@ -327,7 +328,7 @@ async function pipeSSE(upstreamRes: Response, res: ServerResponse): Promise<void
     'Access-Control-Allow-Origin': '*',
   })
 
-  const reader = upstreamRes.body?.getReader()
+  const reader = upstreamRes.body?.getReader() as ReadableStreamDefaultReader<Uint8Array> | undefined
   if (!reader) {
     res.end()
     return
@@ -337,7 +338,7 @@ async function pipeSSE(upstreamRes: Response, res: ServerResponse): Promise<void
   try {
     while (true) {
       const { done, value } = await reader.read()
-      if (done) break
+      if (done || value === undefined) break
       res.write(decoder.decode(value, { stream: true }))
     }
   } catch {
@@ -357,7 +358,8 @@ async function handleChatCompletions(req: IncomingMessage, res: ServerResponse) 
 
   try {
     const body = await readBody(req)
-    const payload = JSON.parse(body)
+    // TODO: potentially unsafe, maybe use zod?
+    const payload = JSON.parse(body) as ModelPayload
 
     let upstream
     if (isOpenAIModel(payload.model)) {
@@ -399,7 +401,8 @@ async function handleResponses(req: IncomingMessage, res: ServerResponse) {
 
   try {
     const body = await readBody(req)
-    const payload = JSON.parse(body)
+    // TODO: potentially unsafe, maybe use zod?
+    const payload = JSON.parse(body) as ModelPayload
 
     if (!isOpenAIModel(payload.model) && !isGrokModel(payload.model)) {
       sendJson(res, 400, {
@@ -440,7 +443,8 @@ async function handleMessages(req: IncomingMessage, res: ServerResponse) {
 
   try {
     const body = await readBody(req)
-    const payload = JSON.parse(body)
+    // TODO: potentially unsafe, maybe use zod?
+    const payload = JSON.parse(body) as ModelPayload
 
     if (!isAnthropicModel(payload.model)) {
       sendJson(res, 400, {
@@ -593,7 +597,8 @@ async function probeModel(modelId: string, authHeader: string) {
       const text = (await res.text().catch(() => '')).trim()
       let detail = text.slice(0, 200)
       try {
-        detail = JSON.parse(text).message ?? detail
+        const errorDetails = JSON.parse(text) as { message: string }
+        detail = errorDetails?.message ?? detail
       } catch {
         /* not JSON */
       }
@@ -639,7 +644,8 @@ async function handleBalance(req: IncomingMessage, res: ServerResponse) {
       const body = (await test.text().catch(() => '')).trim()
       let detail = body.slice(0, 200)
       try {
-        detail = JSON.parse(body).message ?? detail
+        const errorResult = JSON.parse(body) as { message: string }
+        detail = errorResult?.message ?? detail
       } catch {
         /* not JSON — use the raw body */
       }
@@ -663,7 +669,7 @@ async function handleBalance(req: IncomingMessage, res: ServerResponse) {
 export async function startServer({ verbose = false } = {}) {
   state.verbose = verbose
 
-  const server = createServer(async (req, res) => {
+  async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
     if (req.method === 'OPTIONS') {
       res.writeHead(204, {
         'Access-Control-Allow-Origin': '*',
@@ -698,6 +704,10 @@ export async function startServer({ verbose = false } = {}) {
     } else {
       sendJson(res, 404, { error: { message: 'Not found', type: 'not_found' } })
     }
+  }
+
+  const server = createServer((req, res) => {
+    void handleRequest(req, res)
   })
 
   const boundPort = await new Promise<number>((resolve) => {

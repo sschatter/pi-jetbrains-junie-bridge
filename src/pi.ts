@@ -67,70 +67,8 @@ function valueSpans(text: string, color: ThemeColor): Span[] {
       if (word.startsWith('`') && word.endsWith('`')) {
         return { text: word.slice(1, -1), color: 'warning' as ThemeColor, bold: true }
       }
-      return { text: word.replaceAll('`', ''), color: /\$\d/.test(word) ? ('success' as ThemeColor) : color }
+      return { text: word.replaceAll('`', ''), color: /\$\d/.test(word) ? 'success' : color }
     })
-}
-
-/**
- * Escape, in every encoding a terminal may use for it.
- *
- * A bare "\x1b" only arrives in legacy mode. With the Kitty keyboard protocol
- * (which iTerm2 negotiates) Escape is `CSI 27 u` — optionally carrying
- * modifier and event-type fields — and xterm's modifyOtherKeys mode sends
- * `CSI 27 ; <mod> ; 27 ~` instead. Matching only "\x1b" misses both.
- * pi-tui's `matchesKey` handles all of this, but importing it is not an
- * option (see showOverlay below).
- */
-function isEscapeKey(data: string): boolean {
-  if (data === '\x1b') return true
-
-  // CSI u: \x1b[<codepoint>[:alternates][;<mod>[:<event>]]u — 27 = Escape
-  const csiU = data.match(/^\x1b\[(\d+)(?::\d*)*(?:;\d+(?::\d+)?)?u$/)
-  if (csiU) return csiU[1] === '27'
-
-  // modifyOtherKeys: \x1b[27;<mod>;<codepoint>~
-  return /^\x1b\[27;\d+;27~$/.test(data)
-}
-
-/** Enter, in legacy (\r or \n) and Kitty (`CSI 13 u`) encodings. */
-function isEnterKey(data: string): boolean {
-  if (data === '\r' || data === '\n') return true
-  const csiU = data.match(/^\x1b\[(\d+)(?::\d*)*(?:;\d+(?::\d+)?)?u$/)
-  return csiU?.[1] === '13'
-}
-
-// Arrow keys with optional CSI parameters (the Kitty protocol adds modifier and
-// event fields), plus the vi-style aliases and space.
-const SCROLL_KEY_RE = /\x1b\[([\d;:]*)([AB])|([kj ])/g
-
-/**
- * Lines to scroll for an input chunk: negative is up, 0 means "not a scroll key".
- *
- * Holding a key down repeats it faster than the TUI hands over chunks, so one
- * chunk can carry several presses — counting them all keeps a held arrow
- * scrolling smoothly instead of moving a single line per chunk.
- */
-function scrollStep(data: string): number {
-  let step = 0
-  SCROLL_KEY_RE.lastIndex = 0
-  for (let m = SCROLL_KEY_RE.exec(data); m; m = SCROLL_KEY_RE.exec(data)) {
-    // Kitty key-release events (event type 3) would otherwise count twice.
-    if (m[1] && m[1].endsWith(':3')) continue
-    switch (m[2] ?? m[3]) {
-      case 'A':
-      case 'k':
-        step -= 1
-        break
-      case 'B':
-      case 'j':
-        step += 1
-        break
-      case ' ':
-        step += 10
-        break
-    }
-  }
-  return step
 }
 
 /**
@@ -216,12 +154,6 @@ export default async function (pi: ExtensionAPI) {
   function formatDollars(value: number): string {
     return `$${value.toFixed(2)}`
   }
-
-  function formatDate(ms: number | undefined): string | undefined {
-    if (typeof ms !== 'number' || !Number.isFinite(ms)) return undefined
-    return new Date(ms).toISOString().slice(0, 10)
-  }
-
   /** Grazie reports credits; /auth/test reports plain USD for some licence types. */
   function makeAmountFormatter(balanceUnit: unknown) {
     const isCredits = balanceUnit === 'CREDITS'
@@ -348,7 +280,7 @@ export default async function (pi: ExtensionAPI) {
     // Rendered by hand rather than with pi-tui's Markdown component: pi-tui
     // lives in pi's own nested node_modules and is not resolvable from an
     // installed extension, so importing it would break at runtime.
-    await ctx.ui.custom((tui, theme, _keybindings, done) => {
+    await ctx.ui.custom((tui, theme, keybindings, done) => {
       report.bind(() => tui.requestRender())
 
       // The TUI does not clip a component to the terminal — anything too tall
@@ -374,11 +306,15 @@ export default async function (pi: ExtensionAPI) {
         },
         invalidate() {},
         handleInput(data: string) {
-          if (isEscapeKey(data) || isEnterKey(data)) {
+          if (keybindings.matches(data, 'tui.select.cancel') || keybindings.matches(data, 'tui.select.confirm')) {
             done(undefined)
             return
           }
-          const step = scrollStep(data)
+          let step = 0
+          if (keybindings.matches(data, 'tui.select.up') || data === 'k') step -= 1
+          else if (keybindings.matches(data, 'tui.select.down') || data === 'j') step += 1
+          else if (keybindings.matches(data, 'tui.select.pageUp')) step -= 10
+          else if (keybindings.matches(data, 'tui.select.pageDown') || data === ' ') step += 10
           if (step !== 0) {
             offset = Math.max(0, offset + step)
             tui.requestRender()
@@ -552,7 +488,7 @@ export default async function (pi: ExtensionAPI) {
   })
 
   // Shutdown: close proxy when Pi exits
-  pi.on('session_shutdown', async () => {
+  pi.on('session_shutdown', () => {
     server.close()
   })
 }

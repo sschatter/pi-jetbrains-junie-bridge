@@ -13,6 +13,6 @@
     "lib": ["esnext"],
     "types": ["node"]
   },
-  "include": ["src/**/*.ts", "index.ts"],
+  "include": ["src/**/*.ts", "index.ts", "eslint.config.ts"],
   "exclude": ["node_modules"]
 }

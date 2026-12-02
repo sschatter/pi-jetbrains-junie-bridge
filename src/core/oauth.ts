@@ -22,21 +22,6 @@ function generatePKCE() {
   return { codeVerifier, codeChallenge }
 }
 
-function getJwtExpiresIn(token: string) {
-  try {
-    const parts = token.split('.')
-    if (parts.length !== 3) return undefined
-    let payload = parts[1].replace(/-/g, '+').replace(/_/g, '/')
-    while (payload.length % 4) payload += '='
-    const json = Buffer.from(payload, 'base64').toString('utf-8')
-    const claims = JSON.parse(json)
-    if (typeof claims.exp !== 'number') return undefined
-    return Math.max(0, claims.exp - Math.floor(Date.now() / 1000))
-  } catch {
-    return undefined
-  }
-}
-
 type OAuthCallback = { code: string; state: string }
 
 async function startCallbackServer(signal?: AbortSignal) {
@@ -154,10 +139,7 @@ export async function junieLogin(callbacks: OAuthLoginCallbacks): Promise<OAuthC
 
     const tokenResponse = await exchangeCodeForToken(callback.code, pkce.codeVerifier, redirectUri)
 
-    let expiresIn = tokenResponse.expires_in
-    if (!expiresIn && tokenResponse.access_token) {
-      expiresIn = getJwtExpiresIn(tokenResponse.access_token)
-    }
+    const expiresIn = tokenResponse.expires_in
     const expiresMs = expiresIn
       ? Date.now() + expiresIn * 1000 - 60 * 1000 // 60s safety margin
       : Date.now() + 3600 * 1000 // fallback 1h
@@ -193,10 +175,7 @@ export async function junieRefreshToken(credentials: OAuthCredentials): Promise<
   // TODO: validate data, maybe with zod?
   const data = (await res.json()) as TokenResponse
 
-  let expiresIn = data.expires_in
-  if (!expiresIn && data.access_token) {
-    expiresIn = getJwtExpiresIn(data.access_token)
-  }
+  const expiresIn = data.expires_in
   const expiresMs = expiresIn ? Date.now() + expiresIn * 1000 - 60 * 1000 : Date.now() + 3600 * 1000
 
   return {
