@@ -5,20 +5,19 @@ import type {
   Theme,
   ThemeColor,
 } from "@earendil-works/pi-coding-agent";
-import { createRequire } from "node:module";
-import { startServer } from "./lib/server.mjs";
-import { junieLogin, junieRefreshToken } from "./lib/oauth.mjs";
-import { buildProviderModels, cleanOldModelsJson } from "./lib/models.mjs";
-import { getProxyDiagnostics } from "./lib/proxy.mjs";
+import {createRequire} from "node:module";
+import {startServer} from "./lib/server.mjs";
+import {junieLogin, junieRefreshToken} from "./lib/oauth.mjs";
+import {buildProviderModels} from "./lib/models.mjs";
 
 const require = createRequire(import.meta.url);
-const { version: PLUGIN_VERSION } = require("./package.json");
+const {version: PLUGIN_VERSION} = require("./package.json");
 
 /** A run of text with one style — styling is applied after wrapping, so that
  *  the ANSI escapes never confuse the width arithmetic. */
 type Span = { text: string; color?: ThemeColor; bold?: boolean; italic?: boolean };
 
-function styleSpan({ text, color, bold, italic }: Span, theme: Theme): string {
+function styleSpan({text, color, bold, italic}: Span, theme: Theme): string {
   let styled = text;
   if (bold) styled = theme.bold(styled);
   if (italic) styled = theme.italic(styled);
@@ -29,7 +28,7 @@ function styleSpan({ text, color, bold, italic }: Span, theme: Theme): string {
 /** Word-wrap styled spans, keeping each word's style intact. */
 function wrapSpans(spans: Span[], width: number, indent: string, theme: Theme): string[] {
   const words = spans.flatMap((span) =>
-    span.text.split(/\s+/).filter(Boolean).map((text) => ({ ...span, text })),
+    span.text.split(/\s+/).filter(Boolean).map((text) => ({...span, text})),
   );
 
   const lines: string[] = [];
@@ -64,9 +63,9 @@ function valueSpans(text: string, color: ThemeColor): Span[] {
     .filter(Boolean)
     .map((word) => {
       if (word.startsWith("`") && word.endsWith("`")) {
-        return { text: word.slice(1, -1), color: "warning" as ThemeColor, bold: true };
+        return {text: word.slice(1, -1), color: "warning" as ThemeColor, bold: true};
       }
-      return { text: word.replaceAll("`", ""), color: /\$\d/.test(word) ? ("success" as ThemeColor) : color };
+      return {text: word.replaceAll("`", ""), color: /\$\d/.test(word) ? ("success" as ThemeColor) : color};
     });
 }
 
@@ -146,14 +145,14 @@ function renderReportLine(raw: string, width: number, theme: Theme): string[] {
 
   // Hint text: "*…*"
   if (/^\*[^*].*\*$/.test(plain)) {
-    return wrapSpans([{ text: plain.slice(1, -1), color: "dim", italic: true }], available, indent, theme);
+    return wrapSpans([{text: plain.slice(1, -1), color: "dim", italic: true}], available, indent, theme);
   }
 
   // Bullet: "- Tariff: $50.31 of $70.00" or a plain item like "- claude-opus-5"
   if (plain.startsWith("- ")) {
     const [, key, rest] = plain.slice(2).match(/^([^:]+:)?\s*(.*)$/s) ?? [];
-    const spans: Span[] = [{ text: "-", color: "dim" }];
-    if (key) spans.push({ text: key, color: "muted" });
+    const spans: Span[] = [{text: "-", color: "dim"}];
+    if (key) spans.push({text: key, color: "muted"});
     // A bullet without a label carries the content itself, so it stays readable
     spans.push(...valueSpans(rest ?? "", key ? "muted" : "text"));
     return wrapSpans(spans, available, indent, theme);
@@ -164,7 +163,7 @@ function renderReportLine(raw: string, width: number, theme: Theme): string[] {
   if (labelled) {
     const [, label, rest] = labelled;
     return wrapSpans(
-      [{ text: label, color: "accent", bold: true }, ...valueSpans(rest, "muted")],
+      [{text: label, color: "accent", bold: true}, ...valueSpans(rest, "muted")],
       available,
       indent,
       theme,
@@ -176,11 +175,8 @@ function renderReportLine(raw: string, width: number, theme: Theme): string[] {
 }
 
 export default async function (pi: ExtensionAPI) {
-  // Clean stale provider entries from ~/.pi/agent/models.json (left by old pi-junie setup)
-  await cleanOldModelsJson();
-
   // Start proxy on ephemeral port (OS assigns a free port)
-  const { server, port } = await startServer();
+  const {server, port} = await startServer();
 
   const oauth = {
     name: "JetBrains Junie",
@@ -202,7 +198,6 @@ export default async function (pi: ExtensionAPI) {
       ...buildProviderModels("claude", port),
       ...buildProviderModels("grok", port),
       ...buildProviderModels("gemini", port),
-      ...buildProviderModels("lite", port),
     ],
   });
 
@@ -252,18 +247,18 @@ export default async function (pi: ExtensionAPI) {
       // before the first turn there is none — so resolve the key like /junie.
       const apiKey = await ctx.modelRegistry.getApiKeyForProvider("junie");
       const res = await fetch(`http://localhost:${port}/junie/balance`, {
-        headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
+        headers: apiKey ? {Authorization: `Bearer ${apiKey}`} : {},
       });
       if (!res.ok) return;
-      const { balanceLeft, balanceUnit } = await res.json();
+      const {balanceLeft, balanceUnit} = await res.json();
       if (typeof balanceLeft !== "number") return;
-      return { balanceLeft, balanceUnit };
+      return {balanceLeft, balanceUnit};
     } catch {
       return; // best-effort — don't spam errors for a status line
     }
   }
 
-  function applyBalanceStatus(ctx: ExtensionContext, { balanceLeft, balanceUnit }: BalanceSnapshot) {
+  function applyBalanceStatus(ctx: ExtensionContext, {balanceLeft, balanceUnit}: BalanceSnapshot) {
     startBalance ??= balanceLeft;
     const used = startBalance - balanceLeft;
     const money = makeAmountFormatter(balanceUnit);
@@ -368,7 +363,8 @@ export default async function (pi: ExtensionAPI) {
 
           return [rule, ...body.slice(offset, offset + viewport), theme.fg("dim", hint), rule];
         },
-        invalidate() {},
+        invalidate() {
+        },
         handleInput(data: string) {
           if (isEscapeKey(data) || isEnterKey(data)) {
             done(undefined);
@@ -388,18 +384,12 @@ export default async function (pi: ExtensionAPI) {
 
   /** The lines that need no network — everything the proxy already knows. */
   function reportHeader(): string[] {
-    const diag = getProxyDiagnostics();
-    const lines = [
+    return [
       `**Junie Bridge** ${PLUGIN_VERSION} — running on port ${port}`,
-      `**HTTP Proxy:** ${diag.proxy ?? "none (direct connection)"}`,
     ];
-    if (diag.proxy) {
-      lines.push(`**Proxy Auth:** ${diag.auth}`);
-    }
-    return lines;
   }
 
-  async function buildReport(ctx: ExtensionCommandContext, wantsConnTest: boolean): Promise<string> {
+  async function buildReport(ctx: ExtensionCommandContext): Promise<string> {
     try {
       const apiKey = await ctx.modelRegistry.getApiKeyForProvider("junie");
       const balanceHeaders: Record<string, string> = {};
@@ -407,16 +397,14 @@ export default async function (pi: ExtensionAPI) {
 
       // The balance round-trip dominates the command's latency, so everything
       // it doesn't depend on is fetched alongside it rather than after it.
-      const [balanceRes, modelsRes, testRes] = await Promise.all([
-        fetch(`http://localhost:${port}/junie/balance`, { headers: balanceHeaders }),
+      const [balanceRes, modelsRes] = await Promise.all([
+        fetch(`http://localhost:${port}/junie/balance`, {headers: balanceHeaders}),
         fetch(`http://localhost:${port}/v1/models`),
-        wantsConnTest ? fetch(`http://localhost:${port}/junie/test`) : undefined,
       ]);
 
       // Read the body either way — on failure it carries the reason
       const balanceInfo = await balanceRes.json().catch(() => null);
       const modelsInfo = modelsRes.ok ? await modelsRes.json() : null;
-      const testInfo = testRes?.ok ? await testRes.json().catch(() => null) : null;
 
       const lines = reportHeader();
       lines.push("");
@@ -431,7 +419,7 @@ export default async function (pi: ExtensionAPI) {
           const refill = formatDate(quota.refill?.next);
           lines.push(
             `- Tariff: ${money(quota.tariff.available)} of ${money(quota.tariff.maximum)}` +
-              (refill ? ` · refills ${refill}` : ""),
+            (refill ? ` · refills ${refill}` : ""),
           );
         }
         if (quota?.topUp?.maximum) {
@@ -450,7 +438,7 @@ export default async function (pi: ExtensionAPI) {
           if (balanceInfo.licenseType === "TRIAL") {
             lines.push(
               "*Unexpected license type? Junie may hand out free trial credits on top of your paid subscription." +
-                " Once your free credits are spent your paid quota should display.*",
+              " Once your free credits are spent your paid quota should display.*",
             );
           }
         }
@@ -458,15 +446,6 @@ export default async function (pi: ExtensionAPI) {
         const reason = balanceInfo?.error?.message ?? "no response from the proxy";
         lines.push(`**Balance:** unavailable — ${reason}`);
         lines.push("*If this persists, run /login to re-authenticate.*");
-      }
-
-      if (testInfo) {
-        lines.push("");
-        lines.push("**Connectivity:**");
-        for (const [name, t] of Object.entries(testInfo.tests) as [string, any][]) {
-          const icon = t.ok ? "+" : "!";
-          lines.push(`- [${icon}] ${name}: ${t.ok ? `ok${t.status ? ` (${t.status})` : ""}` : t.error}`);
-        }
       }
 
       if (modelsInfo?.data) {
@@ -491,8 +470,7 @@ export default async function (pi: ExtensionAPI) {
   pi.registerCommand("junie", {
     description: "Show Junie proxy status, balance, and connectivity info",
     async handler(args, ctx) {
-      const wantsConnTest = args?.trim() === "test" || getProxyDiagnostics().proxy != null;
-      const pending = buildReport(ctx, wantsConnTest);
+      const pending = buildReport(ctx);
 
       // pi.sendMessage() would be simpler, but every custom message is converted
       // into a user message for the LLM (convertToLlm in pi's core/messages) —
@@ -501,7 +479,7 @@ export default async function (pi: ExtensionAPI) {
       // instead. Without a TUI (RPC/print mode) there is nothing to show it in,
       // so the message is the fallback rather than losing the output entirely.
       if (!ctx.hasUI) {
-        pi.sendMessage({ customType: "junie-status", content: await pending, display: true });
+        pi.sendMessage({customType: "junie-status", content: await pending, display: true});
         return;
       }
 
@@ -509,7 +487,6 @@ export default async function (pi: ExtensionAPI) {
       // Waiting for it before opening the overlay makes the command feel stuck,
       // so the overlay opens on the local facts and fills itself in.
       const placeholder = [...reportHeader(), "", "**Balance:** loading…"];
-      if (wantsConnTest) placeholder.push("", "**Connectivity:** loading…");
       placeholder.push("", "**Models:** loading…");
 
       const report = createLiveReport(placeholder.join("\n"));

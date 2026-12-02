@@ -27,7 +27,7 @@
   },
   "homepage": "https://github.com/sschatter/pi-jetbrains-junie-bridge#readme",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.21"
   },
   "files": [
     "index.ts",

@@ -27,7 +27,7 @@ Once authenticated, run `/model` to select a model provided by the junie bridge.
 
 ## Available Models
 
-Anthropic (Claude), OpenAI, xAI (Grok), Google (Gemini) models and the free **Junie Lite** tier are supported. The reasoning effort is adjustable in Pi (not for Junie Lite — it does its own thinking).
+Anthropic (Claude), OpenAI, xAI (Grok) and Google (Gemini) models are supported. The reasoning effort is adjustable in Pi.
 
 The list below is mostly in sync with the models Junie itself offers, as published at <https://llm24.net/llm/junie.txt>.
 
@@ -62,10 +62,8 @@ The list below is mostly in sync with the models Junie itself offers, as publish
 - `gemini-4-carbon`
 - `gemini-4-hydrogen`
 
-**JetBrains (free):**
-- `junie-lite` — the free Junie tier included with every JetBrains account (currently Qwen 3.6 27B on JetBrains' own infrastructure). Text and image input; no credit consumption.
-
 Missing models:
+- **`junie-lite`** — the free tier is no longer reachable with a subscription OAuth token: it uses gpt6-luna internally, but calling it still consumes paid tokens.
 - **`deepseek-v4-flash`** — not implemented yet. JetBrains routes DeepSeek through a different backend (AliCloud), and every path/header combination tried so far is rejected by the Grazie gateway for subscription OAuth tokens.
 - **`kimi-k2.5`, `muse-spark-1.x`** — listed on llm24.net but gated to internal/EAP licences; every route tried answers 400/404.
 - older versions of models, such as `claude-sonnet-4.6` deliberately left out. If you need them, pin an older version of the bridge.
@@ -78,6 +76,7 @@ All outgoing requests to JetBrains (OAuth and Grazie backend) are routed through
 
 ```bash
 # Example
+export NODE_USE_ENV_PROXY=1
 export HTTPS_PROXY=http://proxy.corp.example.com:8080
 ```
 
@@ -85,7 +84,7 @@ You can verify the active proxy with the `/junie` command inside Pi.
 
 ## Requirements
 
-- Node.js 20+
+- Node.js 22+
 - A [JetBrains Junie subscription](https://junie.jetbrains.com/)
 
 

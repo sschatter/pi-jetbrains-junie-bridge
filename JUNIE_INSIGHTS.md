@@ -125,61 +125,14 @@ Notes:
   IDE-side model lists, and every provider tag tried (openai, anthropic, grok,
   google, internal-lite-llm, with and without `X-Accept-EAP-License`) answers
   400 `Unsupported model type` or an empty 404.
-- **AiPlatformVllm (Junie Lite)** is served on `/llm/vllm/v1/chat/completions`
-  with `X-LLM-Model: jbai`. See the *Junie Lite* section below.
-
-## Junie Lite
-
-Free model tier included with every JetBrains account (docs:
-<https://junie.jetbrains.com/docs/junie-lite.html>). The tier name is stable;
-the backing model may change — currently `Qwen/Qwen3.6-27B-FP8` (vLLM on
-JetBrains' own infra, model name `vllm-qwen3-6-27b`):
-
-```
-POST https://ingrazzio-cloud-prod.labs.jb.gg/llm/vllm/v1/chat/completions
-X-LLM-Model: jbai
-X-Forced-License-Free: true
-X-Keep-Path: true
-Grazie-Agent: {"name":"junie:cli","version":"4020.10"}
-```
-
-Standard chat-completions payload (`messages`, `tools`, `stream`…); streaming
-requires `stream_options.include_usage: true`. Responses carry a vLLM-style
-`reasoning` field — Qwen thinks first, so small `max_tokens` budgets can be
-eaten by reasoning alone (`content: null`, `finish_reason: "length"`).
-Pi's client ignores the field; a generous `maxTokens` suffices.
-
-**Capabilities** (`QWEN3_6_27B_AI_PLATFORM` in CLI v4020.10; map constructor
-args by position — the `1000000` in the ldc list is `cacheTimeoutSeconds`,
-not context):
-
-| Field | Value |
-|---|---|
-| `maxContextTokens` | 262,144 (input + output share it — enforced server-side) |
-| `maxRequestBytes` | 2,000,000 — bodies above 2 MB get a 413; unique to this model |
-| `QWEN_VISION.maxEncodedBytes` | 1,000,000 per encoded image |
-
-Vision works (verified live). The bridge declares pi's `inputLimits` on the
-model (`maxRequestBytes: 2e6`, `images.resize.maxBytes: 9e5`,
-`maxPerRequest: 1`) so pi downsizes images client-side instead of eating the 413.
-
-**Entitlement notes** (observed 2026-11, paid AI Pro account):
-
-- The CLI sends `X-Forced-License-Free: true` for Lite
-  (`shouldForceLicenseFree()` → `IngrazzioLicense$Free` →
-  `IngrazzioLicenseHeadersKt`); the bridge mirrors it, though the request also
-  works without it. `X-Accept-Release-License: false`, which the CLI also
-  sets, actually **breaks** the request; the bridge omits it.
-- The `403 NO_LICENSE` / empty-`402` failures seen during an account-side
-  outage apply to *all* ingrazzio routes, not just Lite; `/auth/test`
-  (`licenseType`, `balanceUnit`) tells the states apart.
-- The IDE/Junie does not use this route directly — it proxies through a local
-  JCP seat gateway (`http://127.0.0.1:<port>/jcp.junie.ingrazzio/...`), which
-  is why Lite can work in the IDE while the direct route misbehaves.
-- The bytecode contains an `obtainGrazieLite` flow (`POST auth.grazie.ai
-  /auth/jetbrains-jwt/license/obtain/grazie-lite`, fed by `GrazieJbaTokenProvider`
-  → `api.jetbrains.ai/auth/jetbrains-jwt/provide-access/license/v2` with a
-  `licenseId`). Not needed — plain OAuth headers suffice.
+- **AiPlatformVllm (Junie Lite)** was served on `/llm/vllm/v1/chat/completions`
+  with `X-LLM-Model: jbai` — dead as of CLI 26.11.4 (`Model not found for tag:
+  Qwen/Qwen3.6-27B-FP8`). Junie Lite was removed from the bridge: the new CLI
+  defines it as `GPT_6_LUNA.servedAs("junie-lite/gpt-6-luna")` (free alias of
+  GPT-6 Luna on the `/v1/responses` route), but requests via a paid
+  subscription token still bill credits regardless of
+  `X-Forced-License-Free` — the free entitlement is not reachable with the
+  bridge's OAuth token.
 
 ## API Base URL
 
@@ -190,7 +143,6 @@ https://ingrazzio-cloud-prod.labs.jb.gg
 Routes:
 - `/v1/responses` — OpenAI models (OpenAI Responses API) — used by the bridge
 - `/v1/chat/completions` — OpenAI models (legacy; can't combine reasoning effort + tools)
-- `/llm/vllm/v1/chat/completions` — Junie Lite (Qwen on JetBrains vLLM)
 - `/v1/messages` — Anthropic models
 - `/auth/test` — balance/auth check
 
@@ -219,26 +171,6 @@ API: Grazie's **QuotaAPI**, not `/auth/test`. The relevant classes:
 | Response models | `ai/grazie/quota/Quota.class`, `QuotaDetails`, `QuotaRefill`, `QuotaTariff` in `ej/lib/model-quota-jvm-*.jar` |
 | Caller | `JunieGrazieLLMProxy` → `GrazieQuotaState` → `QuotaUtilsKt` → `GrazieQuotaInfoProvider` (all in `ej/lib/ej-*.jar`) |
 
-**The endpoints are reachable with the bridge's existing bearer token, on the
-same host** (`ingrazzio-cloud-prod.labs.jb.gg`), under the `/user/v5` prefix —
-all `POST` with an empty `{}` body:
-
-| Path | Returns |
-|---|---|
-| `/user/v5/quota/get` | balance split into `tariffQuota` / `topUpQuota` |
-| `/user/v5/quota/metadata/refill` | `next` / `last` refill timestamp + tariff |
-| `/user/v5/quota/metadata/tariff` | tariff amount + period |
-| `/user/v5/quota/metadata/extensions` | extra granted credits with expiry |
-
-```json
-// POST /user/v5/quota/get
-{"current":{
-  "license":"…","current":{"amount":"1969436.7795"},"maximum":{"amount":"12000000.0"},
-  "until":1811019600000,
-  "tariffQuota":{"current":"1969436.7795","maximum":"7000000.0","available":"5030563.2205"},
-  "topUpQuota" :{"current":"0.0",         "maximum":"5000000.0","available":"0.0"}}}
-```
-
 Things that are easy to get wrong here:
 
 - **`current` is the amount *spent*, not the amount left.** `available` is what
@@ -255,8 +187,6 @@ Things that are easy to get wrong here:
   is `USD`, not `CREDITS`) and every `/user/v5/quota/…` call answers `400` with an
   empty body. The quota calls are therefore best-effort — the balance must keep
   working without them.
-- The three calls are independent, so they are issued concurrently; done
-  sequentially they add up to ~2s and make `/junie` feel slow.
 
 The other route to the same data is `https://api.jetbrains.ai` — that is what
 the IDE itself uses, but it needs a Grazie JWT (`Grazie-Authenticate-JWT`)
@@ -456,7 +386,7 @@ The current list is also mirrored at https://llm24.net/llm/junie.txt.
 - `claude-*` models → forwarded as Anthropic messages, model ID passed through as-is
 - `grok-*` models → same `/v1/responses` route as OpenAI but with `X-LLM-Model: grok`; ID mapped (`grok-4-5` → `grok-4.5`)
 - `gemini-*` models → Pi drives these with pi-ai's `google-generative-ai` API (the `@google/genai` SDK), pointed at the bridge's `/google/v1beta` baseUrl. `handleGoogle` rewrites `/google/v1beta/models/<id>:<method>` onto the Grazie Vertex path and passes body and response through unchanged. **Gemini IDs keep their dots** (`gemini-3.1-pro-preview`, not `gemini-3-1-…`): pi-ai decides between the Gemini 3 `thinkingLevel` API and the older `thinkingBudget` API by matching `/gemini-3(\.\d+)?-(pro|flash)/` against the model ID.
-- `junie-lite` → forwarded via `handleChatCompletions` to `/llm/vllm/v1/chat/completions` with `X-LLM-Model: jbai` and `X-Forced-License-Free: true` (mirroring the CLI; not required); ID mapped (`junie-lite` → `Qwen/Qwen3.6-27B-FP8`, see `LITE_MODEL_MAP`). Registered as `api: "openai-completions"`, `reasoning: false` — Qwen's thinking arrives as a non-standard `reasoning` field that pi ignores, and pi's thinking levels have no meaning here.
+- `junie-lite` → removed in CLI 26.11.4: the free Qwen route died and the replacement (GPT-6 Luna served as `junie-lite/gpt-6-luna`) still bills paid credits when reached with a subscription token.
 
 ## Context Overflow Errors
 
@@ -513,6 +443,7 @@ When updating to a new Junie CLI version:
 
 | Bridge update | Junie CLI version | Changes |
 |--------------|-------------------|----------|
+| 2026-12-02 | v26.11.4 (release) | Removed `junie-lite` — the free Qwen vLLM route is dead (`Model not found for tag: Qwen/Qwen3.6-27B-FP8`). The CLI now defines Lite as `GPT_6_LUNA.servedAs("junie-lite/gpt-6-luna")` on `/v1/responses`, but the wire-name 404s and `gpt-6-luna` reached with a subscription token bills credits regardless of `X-Forced-License-Free` — the free entitlement is not reachable with the bridge's OAuth token. |
 | 2026-11-18 (2) | v4020.10 (release) | Synced the catalog with the CLI's `ModelOption$Specific` (12th constructor arg = `isDeprecated`): added 12 models (`claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-opus-5-5`, `claude-fable-5-2`, `openai-gpt-6-luna`, `openai-gpt-6-sol`, `openai-gpt-6-1-sol`, `openai-gpt-6-1-terra`, `grok-4-7`, `gemini-4-argon`, `gemini-4-carbon`, `gemini-4-hydrogen` — all probed live, 200s) and removed the 17 Junie-deprecated/unsold ones (`claude-sonnet-4-6`, `claude-opus-4-6/-4-7/-4-8`, `claude-fable-5`, `openai-gpt-5-2/-5-4/-5-5`, `grok-4-3/-4-5`, `gemini-3-flash-preview`, `gemini-3.5-flash`, `gemini-3.1-pro-preview`, `gemini-3.1-flash-lite`, `gemini-3.5-flash-lite`). `gpt-6.1-terra` has 1,050,000 context per its bytecode `ModelCapabilities` (the odd one out). |
 | 2026-11-18 | v4020.10 (release) | Added `junie-lite` — the free tier (Qwen/Qwen3.6-27B-FP8 via `X-LLM-Model: jbai` on `/llm/vllm/v1/chat/completions`). Context is 262144 shared (not the 1M the bytecode's ldc list suggests — constructor-slot trap), requests above 2 MB get a 413 (declared to pi via `inputLimits`), and neither `X-Forced-License-Free` nor `X-Accept-Release-License` is needed (the latter actively breaks the request). Updated `Grazie-Agent` version to 4020.10. |
 | 2026-09-17 | v3013.7 (release) | Added `claude-fable-5-1`, `openai-gpt-6-astra`, `grok-4-6`, `gemini-3.5-flash`, `gemini-3.7-flash`, `gemini-3.8-flash` (all verified live). `gemini-3-pro-preview` is in the JAR but the Google publisher 404s it — not added. Noted that unknown Gemini IDs answer Grazie `400 Unsupported model type` while catalogued-but-dead ones answer a publisher `404`, which makes the two states distinguishable. Updated `Grazie-Agent` version to 3013.7. |
