@@ -52,6 +52,7 @@
   },
   "scripts": {
     "check": "npm run agent-lint && npm run format:check && npm run typecheck && npm run lint",
+    "test": "echo 'No tests yet' && exit 0",
     "agent-lint": "agnix . -v --strict",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
