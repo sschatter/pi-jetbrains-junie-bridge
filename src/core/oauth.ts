@@ -1,12 +1,11 @@
 /**
  * JetBrains Junie OAuth PKCE flow — adapted for Pi's OAuthLoginCallbacks.
  *
- * Extracted from server.mjs. Instead of printing URLs and opening the browser
- * directly, this uses Pi's callbacks (onAuth, signal) so Pi controls the UI.
  */
 
 import { createServer } from "node:http";
 import { randomBytes, createHash } from "node:crypto";
+import type {OAuthCredentials, OAuthLoginCallbacks} from "@earendil-works/pi-ai";
 
 const OAUTH = {
   tokenEndpoint: "https://oauth.account.jetbrains.com/oauth2/token",
@@ -23,7 +22,7 @@ function generatePKCE() {
   return { codeVerifier, codeChallenge };
 }
 
-function getJwtExpiresIn(token) {
+function getJwtExpiresIn(token: string) {
   try {
     const parts = token.split(".");
     if (parts.length !== 3) return undefined;
@@ -36,9 +35,12 @@ function getJwtExpiresIn(token) {
   } catch { return undefined; }
 }
 
-async function startCallbackServer(signal) {
-  let resolveCallback, rejectCallback;
-  const callbackPromise = new Promise((resolve, reject) => {
+type OAuthCallback = { code: string; state: string };
+
+async function startCallbackServer(signal?: AbortSignal) {
+  let resolveCallback: (value: OAuthCallback) => void
+  let rejectCallback: (reason: unknown) => void;
+  const callbackPromise = new Promise<OAuthCallback>((resolve, reject) => {
     resolveCallback = resolve;
     rejectCallback = reject;
   });
@@ -73,7 +75,7 @@ async function startCallbackServer(signal) {
     }, { once: true });
   }
 
-  const port = await new Promise((resolve, reject) => {
+  const port: number = await new Promise((resolve, reject) => {
     let current = OAUTH.callbackPortStart;
     const tryPort = () => {
       if (current > OAUTH.callbackPortEnd) {
@@ -89,12 +91,18 @@ async function startCallbackServer(signal) {
   return { server, port, waitForCallback: () => callbackPromise };
 }
 
-function buildAuthUrl(port, codeChallenge, authState) {
+function buildAuthUrl(port: number, codeChallenge: string, authState: string) {
   const redirectUri = `http://localhost:${port}`;
   return `${OAUTH.loginInitialUrl}?client_id=${OAUTH.clientId}&scope=${encodeURIComponent(OAUTH.scopes)}&state=${authState}&code_challenge=${codeChallenge}&redirect_uri=${encodeURIComponent(redirectUri)}`;
 }
 
-async function exchangeCodeForToken(code, codeVerifier, redirectUri) {
+type TokenResponse = {
+  access_token: string;
+  refresh_token: string;
+  expires_in?: number;
+};
+
+async function exchangeCodeForToken(code: string, codeVerifier: string, redirectUri: string) {
   const body = new URLSearchParams({
     grant_type: "authorization_code",
     code,
@@ -108,7 +116,8 @@ async function exchangeCodeForToken(code, codeVerifier, redirectUri) {
     body,
   });
   if (!res.ok) throw new Error(`Token exchange failed: ${res.status} ${await res.text()}`);
-  return res.json();
+  // TODO: verify the response - maybe with zod?
+  return await res.json() as TokenResponse;
 }
 
 /**
@@ -116,7 +125,7 @@ async function exchangeCodeForToken(code, codeVerifier, redirectUri) {
  * @param {import("@earendil-works/pi-ai").OAuthLoginCallbacks} callbacks
  * @returns {Promise<import("@earendil-works/pi-ai").OAuthCredentials>}
  */
-export async function junieLogin(callbacks) {
+export async function junieLogin(callbacks: OAuthLoginCallbacks): Promise<OAuthCredentials> {
   const pkce = generatePKCE();
   const authState = randomBytes(16).toString("hex");
   const { server, port, waitForCallback } = await startCallbackServer(callbacks.signal);
@@ -155,7 +164,7 @@ export async function junieLogin(callbacks) {
  * @param {import("@earendil-works/pi-ai").OAuthCredentials} credentials
  * @returns {Promise<import("@earendil-works/pi-ai").OAuthCredentials>}
  */
-export async function junieRefreshToken(credentials) {
+export async function junieRefreshToken(credentials: OAuthCredentials): Promise<OAuthCredentials> {
   const body = new URLSearchParams({
     grant_type: "refresh_token",
     refresh_token: credentials.refresh,
@@ -168,7 +177,8 @@ export async function junieRefreshToken(credentials) {
   });
   if (!res.ok) throw new Error(`Token refresh failed: ${res.status} ${await res.text()}`);
 
-  const data = await res.json();
+  // TODO: validate data, maybe with zod?
+  const data = await res.json() as TokenResponse;
 
   let expiresIn = data.expires_in;
   if (!expiresIn && data.access_token) {

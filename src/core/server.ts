@@ -1,5 +1,7 @@
-import {createServer} from "node:http";
-import {KNOWN_GRAZIE_MODELS} from "./models.mjs";
+import {createServer, type IncomingMessage, type ServerResponse} from "node:http";
+import {KNOWN_GRAZIE_MODELS} from "./models";
+
+type Headers = Record<string, string>
 
 // ─── Upstream Config ─────────────────────────────────────────────────────────
 const UPSTREAM_BASE = "https://ingrazzio-cloud-prod.labs.jb.gg";
@@ -10,14 +12,14 @@ const GRAZIE_AUTH_BASE = "https://ingrazzio-cloud-prod.labs.jb.gg";
 const BALANCE_TIMEOUT_MS = 8000;
 
 // ─── Proxy State (non-auth) ─────────────────────────────────────────────────
-const state = {
+const state: {freeGoogleApi: boolean, verbose: boolean, lastAuthHeader?: string} = {
   freeGoogleApi: true,
   verbose: false,
   lastAuthHeader: undefined, // cached from last chat request for /junie/balance
 };
 
 // ─── Model ID Mapping ───────────────────────────────────────────────────────
-const OPENAI_MODEL_MAP = {
+const OPENAI_MODEL_MAP: Headers = {
   "openai-gpt-5-6-luna":       "gpt-5.6-luna",
   "openai-gpt-5-6-terra":      "gpt-5.6-terra",
   "openai-gpt-5-6-sol":        "gpt-5.6-sol",
@@ -30,33 +32,33 @@ const OPENAI_MODEL_MAP = {
 
 // xAI models — same OpenAI Responses API surface, but the Grazie backend needs
 // X-LLM-Model: grok to route them (see grokHeaders below).
-const GROK_MODEL_MAP = {
+const GROK_MODEL_MAP: Headers = {
   "grok-4-6": "grok-4.6",
   "grok-4-7": "grok-4.7",
 };
 
-function resolveOpenAIModelId(modelId) {
+function resolveOpenAIModelId(modelId: string) {
   return OPENAI_MODEL_MAP[modelId] ?? GROK_MODEL_MAP[modelId] ?? modelId;
 }
 
-function isOpenAIModel(id) { return id.startsWith("openai-"); }
-function isAnthropicModel(id) { return id.startsWith("claude-"); }
-function isGrokModel(id) { return id.startsWith("grok-"); }
-function isGeminiModel(id) { return id.startsWith("gemini-"); }
+function isOpenAIModel(id: string) { return id.startsWith("openai-"); }
+function isAnthropicModel(id: string) { return id.startsWith("claude-"); }
+function isGrokModel(id: string) { return id.startsWith("grok-"); }
+function isGeminiModel(id: string) { return id.startsWith("gemini-"); }
 
 // Google models are not served on an OpenAI-shaped route: Junie talks to them
 // through a Vertex-style generateContent path (LLMAccess$Companion.
 // googleGenerateContent), with "jetbrains-grazie" as the project.
 const GOOGLE_PROJECT = "jetbrains-grazie";
-function googlePath(model, method) {
+function googlePath(model: string, method: string) {
   return `/v1beta1/projects/${GOOGLE_PROJECT}/locations/global/publishers/google/models/${model}:${method}`;
 }
 
 // ─── Headers ─────────────────────────────────────────────────────────────────
 const grazieAgent = '{"name":"junie:cli","version":"26.11.4"}';
 
-function openaiHeaders(authHeader) {
-  const h = {
+function openaiHeaders(authHeader: string): Headers {
+  const h: Headers = {
     "Authorization": authHeader,
     "Content-Type": "application/json",
     "Accept": "text/event-stream,application/json",
@@ -74,16 +76,16 @@ function openaiHeaders(authHeader) {
 // Grok goes through the same OpenAI Responses payload/path, only the
 // X-LLM-Model routing header differs (LlmProvider.XAI → "grok" in
 // IngrazzioLLMAccessKt).
-function grokHeaders(authHeader) {
+function grokHeaders(authHeader: string): Headers {
   return { ...openaiHeaders(authHeader), "X-LLM-Model": "grok" };
 }
 
-function googleHeaders(authHeader) {
+function googleHeaders(authHeader: string): Headers {
   return { ...openaiHeaders(authHeader), "X-LLM-Model": "google" };
 }
 
-function anthropicHeaders(authHeader) {
-  const h = {
+function anthropicHeaders(authHeader: string) {
+  const h: Headers = {
     "Authorization": authHeader,
     "Content-Type": "application/json",
     "Accept": "text/event-stream,application/json",
@@ -123,8 +125,11 @@ const RESPONSES_ALLOWED = new Set([
   "store", "stream", "temperature", "top_p", "cache_control",
 ]);
 
-function sanitizeOpenAI(payload) {
-  const safe = {};
+type JsonRecord = Record<string, unknown>;
+type ModelPayload = JsonRecord & {model: string};
+
+function sanitizeOpenAI(payload: ModelPayload): JsonRecord {
+  const safe: ModelPayload = {model: payload.model};
   for (const [k, v] of Object.entries(payload)) {
     if (OPENAI_ALLOWED.has(k)) safe[k] = v;
   }
@@ -135,8 +140,8 @@ function sanitizeOpenAI(payload) {
   return safe;
 }
 
-function sanitizeResponses(payload) {
-  const safe = {};
+function sanitizeResponses(payload: ModelPayload): JsonRecord {
+  const safe: ModelPayload = {model: payload.model};
   for (const [k, v] of Object.entries(payload)) {
     if (RESPONSES_ALLOWED.has(k)) safe[k] = v;
   }
@@ -144,8 +149,8 @@ function sanitizeResponses(payload) {
   return safe;
 }
 
-function sanitizeAnthropic(payload) {
-  const safe = {};
+function sanitizeAnthropic(payload: ModelPayload): JsonRecord {
+  const safe: JsonRecord = {};
   for (const [k, v] of Object.entries(payload)) {
     if (ANTHROPIC_ALLOWED.has(k)) {
       safe[k] = k === "system" ? sanitizeSystem(v) : v;
@@ -154,18 +159,19 @@ function sanitizeAnthropic(payload) {
   return safe;
 }
 
-function sanitizeSystem(system) {
+function sanitizeSystem(system: unknown): unknown {
   if (!Array.isArray(system)) return system;
-  return system.map((block) => {
-    if (typeof block !== "object" || block === null || !("cache_control" in block)) return block;
-    const { cache_control, ...rest } = block;
+  return (system as unknown[]).map((block) => {
+    if (typeof block !== "object" || block === null || !("cache_control" in (block as JsonRecord))) return block;
+    const { cache_control, ...rest } = block as JsonRecord & { cache_control: unknown };
     if (typeof cache_control !== "object" || cache_control === null) return block;
-    return { ...rest, cache_control: { type: cache_control.type } };
+    const cc = cache_control as JsonRecord;
+    return { ...rest, cache_control: { type: cc["type"] } };
   });
 }
 
 // ─── Upstream Requests ──────────────────────────────────────────────────────
-async function forwardOpenAI(payload, authHeader) {
+async function forwardOpenAI(payload: ModelPayload, authHeader: string) {
   const url = `${UPSTREAM_BASE}/v1/chat/completions`;
   const body = sanitizeOpenAI(payload);
   const res = await fetch(url, {
@@ -180,7 +186,7 @@ async function forwardOpenAI(payload, authHeader) {
   return res;
 }
 
-async function forwardResponses(payload, authHeader) {
+async function forwardResponses(payload: ModelPayload, authHeader: string) {
   const url = `${UPSTREAM_BASE}/v1/responses`;
   const body = sanitizeResponses(payload);
   const headers = isGrokModel(payload.model) ? grokHeaders(authHeader) : openaiHeaders(authHeader);
@@ -196,7 +202,7 @@ async function forwardResponses(payload, authHeader) {
   return res;
 }
 
-async function forwardGoogle(model, method, search, body, authHeader) {
+async function forwardGoogle(model: string, method: string, search: string, body: string, authHeader: string) {
   const url = `${UPSTREAM_BASE}${googlePath(model, method)}${search}`;
   const res = await fetch(url, {
     method: "POST",
@@ -210,7 +216,7 @@ async function forwardGoogle(model, method, search, body, authHeader) {
   return res;
 }
 
-async function forwardAnthropic(payload, authHeader) {
+async function forwardAnthropic(payload: ModelPayload, authHeader: string) {
   const url = `${UPSTREAM_BASE}/v1/messages`;
   const body = sanitizeAnthropic(payload);
   const res = await fetch(url, {
@@ -226,27 +232,30 @@ async function forwardAnthropic(payload, authHeader) {
 }
 
 // ─── Error Helpers ──────────────────────────────────────────────────────────
-function extractErrorMessage(e) {
-  const parts = [e.message];
-  if (e.cause) {
-    parts.push(e.cause.message ?? String(e.cause));
-    if (e.cause.code) parts.push(`code=${e.cause.code}`);
-    if (e.cause.cause) parts.push(e.cause.cause.message ?? String(e.cause.cause));
+function extractErrorMessage(e: unknown): string {
+  const err = e as Error & { cause?: Error & { code?: string; cause?: Error } };
+  const parts: string[] = [err?.message ?? String(e)];
+  const cause = err?.cause as Error & { code?: string; cause?: Error } | undefined;
+  if (cause) {
+    parts.push(cause.message ?? String(cause));
+    if (cause.code) parts.push(`code=${cause.code}`);
+    const inner = cause.cause as Error | undefined;
+    if (inner) parts.push(inner.message ?? String(inner));
   }
   return parts.filter(Boolean).join(" — ");
 }
 
 // ─── HTTP Helpers ───────────────────────────────────────────────────────────
-function readBody(req) {
-  return new Promise((resolve, reject) => {
-    const chunks = [];
-    req.on("data", (c) => chunks.push(c));
+function readBody(req: IncomingMessage): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => chunks.push(c));
     req.on("end", () => resolve(Buffer.concat(chunks).toString()));
     req.on("error", reject);
   });
 }
 
-function sendJson(res, status, data) {
+function sendJson(res: ServerResponse, status: number, data: unknown) {
   const body = JSON.stringify(data);
   res.writeHead(status, {
     "Content-Type": "application/json",
@@ -255,7 +264,7 @@ function sendJson(res, status, data) {
   res.end(body);
 }
 
-function getAuthHeader(req) {
+function getAuthHeader(req: IncomingMessage) {
   // The @google/genai SDK sends the key as x-goog-api-key, everything else as
   // a bearer token in Authorization.
   const googleKey = req.headers["x-goog-api-key"];
@@ -265,7 +274,7 @@ function getAuthHeader(req) {
   return req.headers.authorization;
 }
 
-async function pipeSSE(upstreamRes, res) {
+async function pipeSSE(upstreamRes: Response, res: ServerResponse): Promise<void> {
   res.writeHead(200, {
     "Content-Type": "text/event-stream",
     "Cache-Control": "no-cache",
@@ -288,10 +297,9 @@ async function pipeSSE(upstreamRes, res) {
   }
   res.end();
 }
-
 // ─── Route Handlers ─────────────────────────────────────────────────────────
 
-async function handleChatCompletions(req, res) {
+async function handleChatCompletions(req: IncomingMessage, res: ServerResponse) {
   const auth = getAuthHeader(req);
   if (!auth) {
     sendJson(res, 401, { error: { message: "Not authenticated — run /login in Pi", type: "auth_error" } });
@@ -328,7 +336,7 @@ async function handleChatCompletions(req, res) {
   }
 }
 
-async function handleResponses(req, res) {
+async function handleResponses(req: IncomingMessage, res: ServerResponse) {
   const auth = getAuthHeader(req);
   if (!auth) {
     sendJson(res, 401, { error: { message: "Not authenticated — run /login in Pi", type: "auth_error" } });
@@ -364,7 +372,7 @@ async function handleResponses(req, res) {
   }
 }
 
-async function handleMessages(req, res) {
+async function handleMessages(req: IncomingMessage, res: ServerResponse) {
   const auth = getAuthHeader(req);
   if (!auth) {
     sendJson(res, 401, { error: { message: "Not authenticated — run /login in Pi", type: "auth_error" } });
@@ -407,7 +415,7 @@ async function handleMessages(req, res) {
  * Grazie Vertex path. Request and response bodies pass through untouched —
  * the Grazie backend speaks the same generateContent schema.
  */
-async function handleGoogle(req, res, url) {
+async function handleGoogle(req: IncomingMessage, res: ServerResponse, url: URL) {
   const auth = getAuthHeader(req);
   if (!auth) {
     sendJson(res, 401, { error: { message: "Not authenticated — run /login in Pi", type: "auth_error" } });
@@ -448,7 +456,7 @@ async function handleGoogle(req, res, url) {
   }
 }
 
-function handleModels(_req, res) {
+function handleModels(_req: IncomingMessage, res: ServerResponse) {
   const models = KNOWN_GRAZIE_MODELS
     .map((id) => ({
       id,
@@ -468,7 +476,14 @@ const TEST_TIMEOUT_MS = 20_000;
 // licence are alive. Non-streaming: one round-trip each.
 const TEST_PROMPT = "Reply with the single word: ok";
 
-const TEST_ROUTES = {
+type ModelFamily = 'anthropic' | 'gemini' | 'openai'
+type ModelRoute = {
+  url: (modelId: string) => string,
+  headers: (authHeader: string, modelId: string) => Headers,
+  body: (modelId: string) => JsonRecord
+}
+
+const TEST_ROUTES: Record<ModelFamily, ModelRoute> = {
   anthropic: {
     url: () => `${UPSTREAM_BASE}/v1/messages`,
     headers: anthropicHeaders,
@@ -497,20 +512,20 @@ const TEST_ROUTES = {
   },
 };
 
-function testFamily(model) {
-  return isAnthropicModel(model) ? "anthropic"
-    : isGeminiModel(model) ? "gemini"
+function testFamily(modelId: string): ModelFamily {
+  return isAnthropicModel(modelId) ? "anthropic"
+    : isGeminiModel(modelId) ? "gemini"
     : "openai";
 }
 
-async function probeModel(model, authHeader) {
+async function probeModel(modelId: string, authHeader: string) {
   const started = Date.now();
   try {
-    const route = TEST_ROUTES[testFamily(model)];
-    const res = await fetch(route.url(model), {
+    const route = TEST_ROUTES[testFamily(modelId)];
+    const res = await fetch(route.url(modelId), {
       method: "POST",
-      headers: route.headers(authHeader, model),
-      body: JSON.stringify(route.body(model)),
+      headers: route.headers(authHeader, modelId),
+      body: JSON.stringify(route.body(modelId)),
       signal: AbortSignal.timeout(TEST_TIMEOUT_MS),
     });
     const latencyMs = Date.now() - started;
@@ -518,15 +533,15 @@ async function probeModel(model, authHeader) {
       const text = (await res.text().catch(() => "")).trim();
       let detail = text.slice(0, 200);
       try { detail = JSON.parse(text).message ?? detail; } catch { /* not JSON */ }
-      return { id: model, ok: false, status: res.status, latencyMs, error: detail || `HTTP ${res.status}` };
+      return { id: modelId, ok: false, status: res.status, latencyMs, error: detail || `HTTP ${res.status}` };
     }
-    return { id: model, ok: true, status: res.status, latencyMs };
+    return { id: modelId, ok: true, status: res.status, latencyMs };
   } catch (e) {
-    return { id: model, ok: false, status: 0, latencyMs: Date.now() - started, error: extractErrorMessage(e) };
+    return { id: modelId, ok: false, status: 0, latencyMs: Date.now() - started, error: extractErrorMessage(e) };
   }
 }
 
-async function handleModelTest(req, res) {
+async function handleModelTest(req: IncomingMessage, res: ServerResponse) {
   const auth = getAuthHeader(req) || state.lastAuthHeader;
   if (!auth) {
     sendJson(res, 401, { error: { message: "No auth token available — run /login in Pi", type: "auth_error" } });
@@ -538,7 +553,7 @@ async function handleModelTest(req, res) {
   sendJson(res, 200, { totalMs: Date.now() - started, results });
 }
 
-async function handleBalance(req, res) {
+async function handleBalance(req: IncomingMessage, res: ServerResponse) {
   // Use explicitly provided auth, or fall back to last seen auth from chat requests
   const auth = getAuthHeader(req) || state.lastAuthHeader;
   if (!auth) {
@@ -568,15 +583,9 @@ async function handleBalance(req, res) {
       });
       return;
     }
+    // TODO: sanitize the read data. Perhaps using zod?
     const info = await test.json();
-
-    sendJson(res, 200, {
-      // licenseType (TRIAL / AIP / AIPU / …) exists only on /auth/test
-      balanceLeft: info.balanceLeft,
-      balanceUnit: info.balanceUnit,
-      licenseType: info.licenseType,
-      active: info.active,
-    });
+    sendJson(res, 200, info);
   } catch (e) {
     sendJson(res, 500, { error: { message: extractErrorMessage(e), type: "internal_error" } });
   }
@@ -623,11 +632,13 @@ export async function startServer({ verbose = false } = {}) {
     }
   });
 
-  const port = await new Promise((resolve) => {
-    server.listen(0, "127.0.0.1", () => {
-      resolve(server.address().port);
+  const boundPort = await new Promise<number>((resolve) => {
+    server.listen(0, 'localhost', () => {
+      const addr = server.address();
+      if (addr && typeof addr === "object") resolve((addr as { port: number }).port);
+      else resolve(0);
     });
   });
 
-  return { server, port };
+  return { server, port: boundPort };
 }

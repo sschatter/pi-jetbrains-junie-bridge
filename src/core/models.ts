@@ -1,0 +1,194 @@
+/**
+ * Junie model definitions for Pi extension provider registration.
+ *
+ * KNOWN_GRAZIE_MODELS: master list of Grazie model IDs (from Junie CLI v3013.7).
+ * buildProviderModels(): builds ProviderModelConfig[] for pi.registerProvider().
+ * cleanOldModelsJson(): removes stale junie entries from ~/.pi/agent/models.json.
+ */
+import type {ProviderModelConfig} from "@earendil-works/pi-coding-agent";
+import type {Api, Model} from "@earendil-works/pi-ai";
+
+// All known Grazie/Junie model IDs (extracted from Junie CLI v3013.7, 2026-09-17;
+// all new models verified live against the Grazie backend).
+// Routing by prefix: claude-* → anthropic passthrough, openai-*/grok-* → OpenAI
+// Responses API passthrough (grok- with X-LLM-Model: grok), gemini-* → Google
+// generateContent passthrough (X-LLM-Model: google).
+export const KNOWN_GRAZIE_MODELS: string[] = [
+  // Anthropic — passthrough via ingrazzio-cloud-prod /v1/messages
+  "claude-sonnet-5",
+  "claude-sonnet-5-5",
+  "claude-haiku-5-5",
+  "claude-opus-5",
+  "claude-opus-5-5",
+  "claude-fable-5-1",
+  "claude-fable-5-2",
+
+  // OpenAI — passthrough via ingrazzio-cloud-prod /v1/responses (OpenAI Responses API)
+  "openai-gpt-5-6-luna",
+  "openai-gpt-5-6-terra",
+  "openai-gpt-5-6-sol",
+  "openai-gpt-6-astra",
+  "openai-gpt-6-luna",
+  "openai-gpt-6-sol",
+  "openai-gpt-6-1-sol",
+  "openai-gpt-6-1-terra",
+
+  // xAI — passthrough via ingrazzio-cloud-prod /v1/responses with X-LLM-Model: grok
+  "grok-4-6",
+  "grok-4-7",
+
+  // Google — passthrough via the Vertex-style generateContent path with
+  // X-LLM-Model: google. Unlike the other families these keep their upstream
+  // IDs verbatim (dots included): pi-ai detects Gemini 3 thinking support by
+  // matching /gemini-3(\.\d+)?-(pro|flash)/ against the model ID, and a
+  // dash-normalised ID would silently fall back to the Gemini 2 budget API.
+  "gemini-3.7-flash",
+  "gemini-3.8-flash",
+  "gemini-4-argon",
+  "gemini-4-carbon",
+  "gemini-4-hydrogen",
+  "gemini-4-neon",
+];
+
+type ModelParams = { reasoning: boolean, contextWindow: number, maxTokens: number }
+
+const MODEL_METADATA: Record<string, ModelParams> = {
+  "claude-sonnet-5": {reasoning: true, contextWindow: 1000000, maxTokens: 128000},
+  "claude-sonnet-5-5": {reasoning: true, contextWindow: 1000000, maxTokens: 128000},
+  "claude-haiku-5-5": {reasoning: true, contextWindow: 1000000, maxTokens: 64000},
+  "claude-opus-5": {reasoning: true, contextWindow: 1000000, maxTokens: 128000},
+  "claude-opus-5-5": {reasoning: true, contextWindow: 1000000, maxTokens: 128000},
+  "claude-fable-5-1": {reasoning: true, contextWindow: 1000000, maxTokens: 128000},
+  "claude-fable-5-2": {reasoning: true, contextWindow: 1000000, maxTokens: 128000},
+  "openai-gpt-5-6-luna": {reasoning: true, contextWindow: 1000000, maxTokens: 32768},
+  "openai-gpt-5-6-terra": {reasoning: true, contextWindow: 1000000, maxTokens: 32768},
+  "openai-gpt-5-6-sol": {reasoning: true, contextWindow: 1000000, maxTokens: 32768},
+  "openai-gpt-6-astra": {reasoning: true, contextWindow: 1000000, maxTokens: 32768},
+  "openai-gpt-6-luna": {reasoning: true, contextWindow: 1000000, maxTokens: 32768},
+  "openai-gpt-6-sol": {reasoning: true, contextWindow: 1000000, maxTokens: 32768},
+  "openai-gpt-6-1-sol": {reasoning: true, contextWindow: 1000000, maxTokens: 32768},
+  "openai-gpt-6-1-terra": {reasoning: true, contextWindow: 1050000, maxTokens: 32768},
+  "grok-4-6": {reasoning: true, contextWindow: 500000, maxTokens: 32768},
+  "grok-4-7": {reasoning: true, contextWindow: 500000, maxTokens: 32768},
+  "gemini-3.7-flash": {reasoning: true, contextWindow: 1048576, maxTokens: 65536},
+  "gemini-3.8-flash": {reasoning: true, contextWindow: 1048576, maxTokens: 65536},
+  "gemini-4-argon": {reasoning: true, contextWindow: 1048576, maxTokens: 65536},
+  "gemini-4-carbon": {reasoning: true, contextWindow: 1048576, maxTokens: 65536},
+  "gemini-4-hydrogen": {reasoning: true, contextWindow: 1048576, maxTokens: 65536},
+  "gemini-4-neon": {reasoning: true, contextWindow: 1048576, maxTokens: 65536},
+};
+
+const PREFIX_DEFAULTS: Record<string, ModelParams> = {
+  "openai-": {reasoning: true, contextWindow: 1000000, maxTokens: 32768},
+  "claude-": {reasoning: true, contextWindow: 1000000, maxTokens: 128000},
+  "grok-": {reasoning: true, contextWindow: 500000, maxTokens: 32768},
+  "gemini-": {reasoning: true, contextWindow: 1048576, maxTokens: 65536},
+};
+
+function getModelMeta(id: string): ModelParams {
+  if (MODEL_METADATA[id]) return MODEL_METADATA[id];
+  for (const [prefix, defaults] of Object.entries(PREFIX_DEFAULTS)) {
+    if (id.startsWith(prefix)) return defaults;
+  }
+  return {reasoning: false, contextWindow: 128000, maxTokens: 16384};
+}
+
+type Compat = Model<Api>['compat'];
+
+// Compat flags per provider type
+const OPENAI_COMPAT: Compat = {
+  supportsDeveloperRole: false,
+  supportsReasoningEffort: true,
+  supportsUsageInStreaming: false,
+};
+
+// Maps Pi's thinking levels to the Grazie/OpenAI ReasoningEffort enum values
+// (minimal|low|medium|high|xhigh|none). Sending `reasoning.effort` is only
+// accepted by the Grazie backend on the OpenAI Responses API (/v1/responses),
+// never on /v1/chat/completions when function tools are present.
+const OPENAI_THINKING_LEVEL_MAP = {
+  off: "none",
+  minimal: "minimal",
+  low: "low",
+  medium: "medium",
+  high: "high",
+  xhigh: "xhigh",
+  max: "xhigh",
+};
+
+// Grok rejects `reasoning_effort: none` ("This model does not support
+// `reasoning_effort` value `none`."), so Pi's "off" maps to the lowest effort
+// the model accepts instead of disabling reasoning.
+const GROK_THINKING_LEVEL_MAP = {
+  ...OPENAI_THINKING_LEVEL_MAP,
+  off: "minimal",
+};
+
+const CLAUDE_COMPAT: Compat = {
+  forceAdaptiveThinking: true,
+  supportsEagerToolInputStreaming: false,
+  supportsLongCacheRetention: false,
+};
+
+const PREFIX_BY_TYPE: Record<string, string> = {
+  claude: "claude-",
+  grok: "grok-",
+  gemini: "gemini-",
+  openai: "openai-",
+};
+
+/**
+ * Build ProviderModelConfig[] for pi.registerProvider().
+ * OpenAI and Grok models override api to "openai-responses" (Responses API) so
+ * reasoning effort can be combined with function tools; they inherit
+ * provider-level baseUrl. Claude and Gemini models get per-model overrides
+ * (api + baseUrl), since both speak their own protocol on their own route.
+ * (api + baseUrl), since both speak their own protocol on their own route.
+ * All of them inherit provider-level baseUrl.
+ * @param {"openai" | "claude" | "grok" | "gemini"} type
+ * @param {number} [port] — required for claude/gemini (per-model baseUrl override)
+ */
+export function buildProviderModels(type: string, port: number): ProviderModelConfig[] {
+  const prefix = PREFIX_BY_TYPE[type];
+  // Gemini goes through pi-ai's Google client, which ignores the OpenAI/Claude
+  // compat flags — leave them off rather than sending misleading ones.
+  const compat = type === "claude" ? CLAUDE_COMPAT
+    : type === "gemini" ? undefined
+      : OPENAI_COMPAT;
+  return KNOWN_GRAZIE_MODELS
+    .filter((id) => id.startsWith(prefix))
+    .map((id) => {
+      return buildProviderModel(id, compat, type, port);
+    });
+}
+
+function buildProviderModel(id: string, compat: Compat | undefined, type: string, port: number) {
+  const meta = getModelMeta(id);
+  const model: ProviderModelConfig = {
+    id,
+    name: id + " (Junie)",
+    reasoning: meta.reasoning,
+    input: ["text", "image"],
+    cost: {input: 0, output: 0, cacheRead: 0, cacheWrite: 0},
+    contextWindow: meta.contextWindow,
+    maxTokens: meta.maxTokens,
+    ...(compat && {compat}),
+  };
+  if (type === "claude") {
+    model.api = "anthropic-messages";
+    model.baseUrl = `http://localhost:${port}`;
+  } else if (type === "gemini") {
+    // pi-ai drives these with the @google/genai SDK, which appends
+    // /models/<id>:generateContent to the baseUrl. The bridge rewrites that
+    // onto the Grazie Vertex path (see handleGoogle in server.mjs).
+    model.api = "google-generative-ai";
+    model.baseUrl = `http://localhost:${port}/google/v1beta`;
+  } else {
+    // OpenAI / Grok: use the Responses API so `reasoning.effort` is honoured
+    // together with function tools. baseUrl is inherited from the provider.
+    model.api = "openai-responses";
+    model.thinkingLevelMap = type === "grok" ? GROK_THINKING_LEVEL_MAP : OPENAI_THINKING_LEVEL_MAP;
+  }
+  return model;
+}
+

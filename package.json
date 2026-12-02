@@ -32,10 +32,19 @@
   "files": [
     "index.ts",
     "lib/",
+    "src/",
     "docs/",
     "README.md"
   ],
   "devDependencies": {
-    "@earendil-works/pi-coding-agent": "*"
+    "@earendil-works/pi-ai": "^1.7.0",
+    "@earendil-works/pi-coding-agent": "^1.7.0",
+    "@types/node": "^24.1.0",
+    "prettier": "^3.10.1",
+    "typescript": "^7.0.2"
+  },
+  "scripts": {
+    "check": "tsc -p tsconfig.json --noEmit",
+    "format": "prettier --write ."
   }
 }
