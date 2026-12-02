@@ -13,8 +13,6 @@ X-Accept-EAP-License: false
 GET https://oauth.account.jetbrains.com/userinfo
 Authorization: Bearer {{$auth.token("jetbrains")}}
 
-### Prompt JB Lite
-
 ### Prompt OpenAI
 
 POST {{base}}/v1/responses
@@ -22,8 +20,7 @@ Authorization: Bearer {{$auth.token("jetbrains")}}
 X-LLM-Model: openai
 X-Keep-Path: true
 X-Accept-EAP-License: false
-X-Forced-License-Free: 2
-Grazie-Agent: {"name":"junie:cli","version":"4020.10"}
+Grazie-Agent: {"name":"junie:cli","version":"26.11.4"}
 Content-Type: application/json
 
 {
