@@ -631,8 +631,6 @@ async function handleBalance(req: IncomingMessage, res: ServerResponse) {
   }
 
   try {
-    // All three run concurrently — the quota calls cost ~1s each, and waiting
-    // for /auth/test first would make /junie feel sluggish.
     const test = await fetch(`${GRAZIE_AUTH_BASE}/auth/test`, {
       headers: { Authorization: auth },
       signal: AbortSignal.timeout(BALANCE_TIMEOUT_MS),

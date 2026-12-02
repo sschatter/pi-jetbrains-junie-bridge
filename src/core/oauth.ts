@@ -1,11 +1,24 @@
 /**
- * JetBrains Junie OAuth PKCE flow — adapted for Pi's OAuthLoginCallbacks.
- *
+ * JetBrains Junie OAuth PKCE flow — platform-agnostic: pure Node plus the
+ * two port types below. pi.ts adapts these to pi's OAuth interface.
  */
 
 import { createServer } from 'node:http'
 import { randomBytes, createHash } from 'node:crypto'
-import type { OAuthCredentials, OAuthLoginCallbacks } from '@earendil-works/pi-ai'
+
+/** What the login flow needs from its host: show a URL, and a way to abort. */
+export type LoginHandle = {
+  onAuth(url: string): void
+  signal?: AbortSignal
+}
+
+/** Token pair the flow produces and refreshes — structurally compatible with
+ *  pi's OAuthCredentials (access/refresh/expires). */
+export type Credentials = {
+  access: string
+  refresh: string
+  expires: number
+}
 
 const OAUTH = {
   tokenEndpoint: 'https://oauth.account.jetbrains.com/oauth2/token',
@@ -119,19 +132,18 @@ async function exchangeCodeForToken(code: string, codeVerifier: string, redirect
 }
 
 /**
- * Pi-compatible OAuth login function.
- * @param {import("@earendil-works/pi-ai").OAuthLoginCallbacks} callbacks
- * @returns {Promise<import("@earendil-works/pi-ai").OAuthCredentials>}
+ * Run the full PKCE login: local callback server, browser authorization,
+ * code-for-token exchange.
  */
-export async function junieLogin(callbacks: OAuthLoginCallbacks): Promise<OAuthCredentials> {
+export async function junieLogin(handle: LoginHandle): Promise<Credentials> {
   const pkce = generatePKCE()
   const authState = randomBytes(16).toString('hex')
-  const { server, port, waitForCallback } = await startCallbackServer(callbacks.signal)
+  const { server, port, waitForCallback } = await startCallbackServer(handle.signal)
   const redirectUri = `http://localhost:${port}`
   const authUrl = buildAuthUrl(port, pkce.codeChallenge, authState)
 
-  // Tell Pi to show the URL and open the browser
-  callbacks.onAuth({ url: authUrl })
+  // Tell the host to show the URL and open the browser
+  handle.onAuth(authUrl)
 
   try {
     const callback = await waitForCallback()
@@ -154,12 +166,8 @@ export async function junieLogin(callbacks: OAuthLoginCallbacks): Promise<OAuthC
   }
 }
 
-/**
- * Pi-compatible OAuth token refresh function.
- * @param {import("@earendil-works/pi-ai").OAuthCredentials} credentials
- * @returns {Promise<import("@earendil-works/pi-ai").OAuthCredentials>}
- */
-export async function junieRefreshToken(credentials: OAuthCredentials): Promise<OAuthCredentials> {
+/** Refresh an expired access token with the refresh token. */
+export async function junieRefreshToken(credentials: Credentials): Promise<Credentials> {
   const body = new URLSearchParams({
     grant_type: 'refresh_token',
     refresh_token: credentials.refresh,

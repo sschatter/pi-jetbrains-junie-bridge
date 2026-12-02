@@ -105,6 +105,35 @@ The extension starts a local proxy server that translates between Pi and JetBrai
 - Gemini models (`gemini-*`) are forwarded to the Vertex-style `generateContent` endpoint
 - The proxy runs on an ephemeral port and shuts down when Pi exits
 
+### Code layout
+
+```
+index.ts               entry point — re-exports src/pi.ts
+src/
+  pi.ts                plugin wiring: provider registration, OAuth adapter,
+                       status line, event handlers, /junie command
+  core/
+    server.ts          the proxy itself — routes, payload translation,
+                       SSE streaming
+    models.ts          Grazie model catalogue and per-family routing rules
+                       (pi's types only, to describe the model config)
+    oauth.ts           JetBrains PKCE login + token refresh; pi.ts adapts
+                       LoginHandle/Credentials to pi's OAuth API
+    stats.ts           bridge statistics — balance, model list, health checks,
+                       report text; takes a Bridge handle (port + API-key
+                       resolver)
+  ui/
+    overlay.ts         dismissible overlay widget: markdown rendering, scrolling,
+                       live-updating report state
+```
+
+The `core/` modules have no runtime dependency on pi: they talk to plain Node
+HTTP and take their environment (port, credentials, callbacks) as explicit
+parameters. At most they borrow pi's types to describe what they produce
+(`models.ts` returns pi's `ProviderModelConfig[]`) — types vanish at runtime,
+so the modules still load and test standalone. `pi.ts` is the only file that
+touches pi's extension API and translates between the two.
+
 ## Disclaimer
 
 This extension includes a proxy server reverse-engineered from the official [JetBrains Junie CLI](https://github.com/JetBrains/junie).
