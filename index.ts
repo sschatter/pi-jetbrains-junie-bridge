@@ -1,3 +1,3 @@
-import pi from './src/pi';
+import pi from './src/pi'
 
-export default pi;
+export default pi
