@@ -5,7 +5,7 @@
 
 import { KNOWN_GRAZIE_MODELS } from './models'
 
-const UPSTREAM_BASE = 'https://ingrazzio-cloud-prod.labs.jb.gg'
+export const UPSTREAM_BASE = 'https://ingrazzio-cloud-prod.labs.jb.gg'
 export const AUTH_TEST_ENDPOINT = `${UPSTREAM_BASE}/auth/test`
 const BALANCE_TIMEOUT_MS = 8000
 const TEST_TIMEOUT_MS = 30_000

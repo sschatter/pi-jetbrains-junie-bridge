@@ -3,16 +3,29 @@
  * doubles plus the running-extension handle. Upstream concerns (MSW,
  * balance responses) stay in the test files; this module is pi-only.
  */
-import type { ExtensionAPI, ExtensionContext, ProviderConfig } from '@earendil-works/pi-coding-agent'
-import { vi } from 'vitest'
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+  ModelSelectEvent,
+  ProviderConfig,
+  SessionShutdownEvent,
+  SessionStartEvent,
+  TurnEndEvent,
+} from '@earendil-works/pi-coding-agent'
 import pi from '../src/pi'
 
 /** Recorded status lines: last value per key. */
 export type StatusLog = Map<string, string | undefined>
 
+/** The events pi.ts subscribes to; fired through the fake with real shapes. */
+export type PiEvent = SessionStartEvent | ModelSelectEvent | TurnEndEvent | SessionShutdownEvent
+
+export const junieModel = { provider: 'junie', id: 'claude-sonnet-5' }
+export const otherModel = { provider: 'anthropic', id: 'claude-sonnet-5' }
+
 type FakePi = {
   api: ExtensionAPI
-  events: Map<string, Array<(event: never, ctx: ExtensionContext) => unknown>>
+  events: Map<string, Array<(event: PiEvent, ctx: ExtensionContext) => unknown>>
   providers: Map<string, ProviderConfig>
   commands: Map<string, { description: string; handler: (args?: string, ctx?: ExtensionContext) => Promise<void> }>
 }
@@ -22,7 +35,7 @@ function createFakePi(): FakePi {
   const providers: FakePi['providers'] = new Map()
   const commands: FakePi['commands'] = new Map()
   const api = {
-    on: (event: string, handler: (event: never, ctx: ExtensionContext) => unknown) => {
+    on: (event: string, handler: (event: PiEvent, ctx: ExtensionContext) => unknown) => {
       const list = events.get(event) ?? []
       list.push(handler)
       events.set(event, list)
@@ -67,7 +80,8 @@ export type RegisteredModel = { id: string; baseUrl?: string }
 export type Running = {
   pi: FakePi
   statuses: StatusLog
-  fireSync: (event: string, payload?: unknown, ctx?: ExtensionContext) => void
+  /** Fire a pi event at the extension, with the real event payload shape. */
+  fire: (event: PiEvent, ctx?: ExtensionContext) => void
   /** The port the extension's bridge listens on. */
   bridgePort: number
   close: () => void
@@ -84,20 +98,17 @@ export async function startExtension(): Promise<Running> {
 
   const statuses: StatusLog = new Map()
 
-  const fireSync = (event: string, payload?: unknown, ctx?: ExtensionContext) => {
-    for (const handler of fake.events.get(event) ?? []) {
-      ;(handler as (e: unknown, c: ExtensionContext) => unknown)(payload, ctx!)
+  const fire = (event: PiEvent, ctx?: ExtensionContext) => {
+    for (const handler of fake.events.get(event.type) ?? []) {
+      handler(event, ctx!)
     }
   }
 
   return {
     pi: fake,
     statuses,
-    fireSync,
+    fire,
     bridgePort,
-    close: () => fireSync('session_shutdown', { type: 'session_shutdown' }),
+    close: () => fire({ type: 'session_shutdown', reason: 'quit' }),
   }
 }
-
-/** Await a fire-and-forget condition; polls until it holds. */
-export const waitFor = vi.waitFor

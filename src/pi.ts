@@ -1,10 +1,12 @@
-import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent'
-import type { OAuthCredentials, OAuthLoginCallbacks } from '@earendil-works/pi-ai'
+import type { ExtensionAPI, ExtensionContext, ProviderConfig } from '@earendil-works/pi-coding-agent'
 import { startServer } from './core/server'
 import { junieLogin, junieRefreshToken } from './core/oauth'
 import { buildProviderModels } from './core/models'
-import { fetchBalance, makeAmountFormatter, buildReportFor, buildPlaceholderReport, type Bridge } from './core/stats'
-import { showOverlay, createLiveReport } from './ui/overlay'
+import { type Bridge, buildPlaceholderReport, buildReportFor, fetchBalance, makeAmountFormatter } from './core/stats'
+import { createLiveReport, showOverlay } from './ui/overlay'
+
+/** pi's OAuth provider contract; the adapter fills the required members. */
+export type JunieOAuth = NonNullable<ProviderConfig['oauth']>
 
 export default async function (pi: ExtensionAPI) {
   // Start proxy on ephemeral port (OS assigns a free port)
@@ -12,15 +14,15 @@ export default async function (pi: ExtensionAPI) {
 
   // pi.ts is the adapter between pi's OAuth interface and the agnostic
   // login flow in core/oauth.ts.
-  const oauth = {
+  const oauth: JunieOAuth = {
     name: 'JetBrains Junie',
-    login: (callbacks: OAuthLoginCallbacks) =>
+    login: (callbacks) =>
       junieLogin({
         onAuth: (url) => callbacks.onAuth({ url }),
         signal: callbacks.signal,
       }),
-    refreshToken: (cred: OAuthCredentials) => junieRefreshToken(cred),
-    getApiKey: (cred: { access: string }) => cred.access,
+    refreshToken: (cred, signal) => junieRefreshToken(cred, signal),
+    getApiKey: (cred) => cred.access,
   }
 
   // Every model family carries its own api + baseUrl; the routes they speak

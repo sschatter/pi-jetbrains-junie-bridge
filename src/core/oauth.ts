@@ -50,7 +50,7 @@ export async function junieLogin(handle: LoginHandle): Promise<Credentials> {
 }
 
 /** Refresh an expired access token. */
-export async function junieRefreshToken(credentials: Credentials): Promise<Credentials> {
+export async function junieRefreshToken(credentials: Credentials, signal?: AbortSignal): Promise<Credentials> {
   const body = new URLSearchParams({
     grant_type: 'refresh_token',
     refresh_token: credentials.refresh,
@@ -60,6 +60,7 @@ export async function junieRefreshToken(credentials: Credentials): Promise<Crede
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body,
+    signal,
   })
   if (!res.ok) throw new Error(`Token refresh failed: ${res.status} ${await res.text()}`)
 
