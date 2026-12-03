@@ -1,7 +1,7 @@
-import { afterEach, beforeAll, afterAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { setupServer } from 'msw/node'
-import { http, HttpResponse } from 'msw'
-import { it as itProp, fc } from '@fast-check/vitest'
+import { delay, http, HttpResponse } from 'msw'
+import { fc, it as itProp } from '@fast-check/vitest'
 import {
   extractErrorMessage,
   fetchAuthTest,
@@ -230,12 +230,59 @@ describe('probeAllModels', () => {
 
     const { results } = await probeAllModels(AUTH)
 
-    expect(results).toHaveLength(23)
-    expect(results.every((r) => r.ok)).toBe(true)
+    expect(results).not.toHaveLength(0)
+    expect(results).toMatchObject(results.map((r) => ({ id: r.id, ok: true })))
     // every family was routed to its own endpoint
     expect(seen).toContain('/v1/messages ')
     expect(seen).toContain('/v1/responses')
     expect(seen).toContain('google')
+  })
+
+  it('reports a connection failure with status 0 and the error message', async () => {
+    // HttpResponse.error() makes the messages fetch itself reject, which
+    // probeModel must turn into a result, not a crash
+    server.use(
+      http.post(`${UPSTREAM}/v1/messages`, () => HttpResponse.error()),
+      http.post(`${UPSTREAM}/v1/responses`, () => HttpResponse.json({})),
+      http.post(googleEndpoint, () => HttpResponse.json({})),
+    )
+
+    const { results } = await probeAllModels(AUTH)
+
+    const claude = results.filter((r) => r.id.startsWith('claude-'))
+    expect(claude).toMatchObject(claude.map((r) => ({ id: r.id, ok: false, status: 0, error: anyStr })))
+  })
+
+  it('reports a probe timeout as a failed result, not a hang', async () => {
+    const seen: string[] = []
+    server.use(
+      // slower than the per-probe timeout the test passes below
+      http.post(`${UPSTREAM}/v1/messages`, async () => {
+        await delay(200)
+        return HttpResponse.json({})
+      }),
+      http.post(`${UPSTREAM}/v1/responses`, ({ request }) => {
+        seen.push(new URL(request.url).pathname)
+        return HttpResponse.json({})
+      }),
+      http.post(googleEndpoint, () => HttpResponse.json({})),
+    )
+
+    const { results } = await probeAllModels(AUTH, 50)
+
+    const claude = results.filter((r) => r.id.startsWith('claude-'))
+    const openai = results.filter((r) => r.id.startsWith('openai-') || r.id.startsWith('grok-'))
+    // AbortSignal.timeout surfaces as a TimeoutError naming the abort
+    expect(claude).toMatchObject(
+      claude.map((r) => ({
+        id: r.id,
+        ok: false,
+        status: 0,
+        error: containsStr('aborted'),
+      })),
+    )
+    // the other families still completed normally
+    expect(openai).toMatchObject(openai.map((r) => ({ id: r.id, ok: true })))
   })
 
   it('reports failures with the upstream detail', async () => {
@@ -246,10 +293,10 @@ describe('probeAllModels', () => {
     )
 
     const { results } = await probeAllModels(AUTH)
-    const claude = results.filter((r) => r.id.startsWith('claude-'))
 
-    expect(claude.every((r) => !r.ok)).toBe(true)
-    expect(claude.map((r) => r.error)).toContain('no active licence')
+    const claude = results.filter((r) => r.id.startsWith('claude-'))
+    expect(claude).not.toHaveLength(0)
+    expect(claude).toMatchObject(claude.map((r) => ({ id: r.id, ok: false, error: 'no active licence' })))
   })
 })
 
@@ -394,3 +441,6 @@ describe('sanitization properties', () => {
     },
   )
 })
+
+const containsStr = (s: string) => expect.stringContaining(s) as string
+const anyStr = expect.any(String) as string

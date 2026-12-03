@@ -98,9 +98,10 @@ export async function fetchAuthTest(authHeader: string): Promise<Response> {
   })
 }
 
-export async function probeAllModels(authHeader: string) {
+/** Probes all known models concurrently. `timeoutMs` is per probe. */
+export async function probeAllModels(authHeader: string, timeoutMs: number = TEST_TIMEOUT_MS) {
   const started = Date.now()
-  const results = await Promise.all(KNOWN_GRAZIE_MODELS.map((m) => probeModel(m, authHeader)))
+  const results = await Promise.all(KNOWN_GRAZIE_MODELS.map((m) => probeModel(m, authHeader, timeoutMs)))
   return { totalMs: Date.now() - started, results }
 }
 
@@ -311,7 +312,7 @@ function testFamily(modelId: string): ModelFamily {
   return isAnthropicModel(modelId) ? 'anthropic' : isGeminiModel(modelId) ? 'gemini' : 'openai'
 }
 
-async function probeModel(modelId: string, authHeader: string): Promise<ModelTestResult> {
+async function probeModel(modelId: string, authHeader: string, timeoutMs: number): Promise<ModelTestResult> {
   const started = Date.now()
   try {
     const route = TEST_ROUTES[testFamily(modelId)]
@@ -319,7 +320,7 @@ async function probeModel(modelId: string, authHeader: string): Promise<ModelTes
       method: 'POST',
       headers: route.headers(authHeader, modelId),
       body: JSON.stringify(route.body(modelId)),
-      signal: AbortSignal.timeout(TEST_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     })
     const latencyMs = Date.now() - started
     if (!res.ok) {
