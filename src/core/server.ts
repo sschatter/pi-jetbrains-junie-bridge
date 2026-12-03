@@ -159,7 +159,6 @@ async function handleBalance(req: IncomingMessage, res: ServerResponse) {
       })
       return
     }
-    // TODO: sanitize the read data. Perhaps using zod?
     const info = await test.json()
     sendJson(res, 200, info)
   } catch (e) {
