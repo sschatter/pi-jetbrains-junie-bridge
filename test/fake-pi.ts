@@ -5,6 +5,7 @@
  */
 import type {
   ExtensionAPI,
+  ExtensionCommandContext,
   ExtensionContext,
   ModelSelectEvent,
   ProviderConfig,
@@ -12,6 +13,7 @@ import type {
   SessionStartEvent,
   TurnEndEvent,
 } from '@earendil-works/pi-coding-agent'
+import { vi } from 'vitest'
 import pi from '../src/pi'
 
 /** Recorded status lines: last value per key. */
@@ -72,6 +74,37 @@ export function createFakeCtx(overrides: {
       ...overrides.ui,
     },
   } as unknown as ExtensionContext
+}
+
+/** A captured overlay component: the object ctx.ui.custom's factory returned. */
+export type OverlayComponent = {
+  render: (width: number) => readonly string[]
+  handleInput?: (data: string) => void
+}
+
+/** An ctx whose ui.custom captures the component instead of showing it.
+ *  For testing components handed to ctx.ui.custom without a live TUI. */
+export function createOverlayCapturingCtx(overrides: { theme?: unknown; statuses?: StatusLog }): {
+  ctx: ExtensionCommandContext
+  component: () => OverlayComponent
+} {
+  let component: OverlayComponent | undefined
+  const requestRender = vi.fn()
+  const ctx = createFakeCtx({
+    statuses: overrides.statuses,
+    ui: {
+      custom: ((factory: (tui: never, theme: never, kb: never, done: (r: unknown) => void) => unknown) => {
+        component = factory(
+          { requestRender } as never,
+          (overrides.theme ?? {}) as never,
+          { matches: () => false } as never,
+          () => {},
+        ) as OverlayComponent
+        return Promise.resolve()
+      }) as unknown as ExtensionContext['ui']['custom'],
+    },
+  })
+  return { ctx: ctx as unknown as ExtensionCommandContext, component: () => component! }
 }
 
 /** A registered model as pi.ts produces it; only the fields tests read. */

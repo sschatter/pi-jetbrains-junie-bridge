@@ -100,19 +100,6 @@ const turnEnd = {
   outcome: 'completed',
 } as TurnEndEvent
 
-/** A minimal ModelSelectEvent model. */
-const asModel = (m: { provider: string; id: string }) => m as never
-
-/** Serve the next balance fetches, in call order. */
-function balanceAnswers(...results: Array<{ ok: true; credits: number } | { ok: false; error: string }>): void {
-  const queue = results.map((r) =>
-    r.ok
-      ? ({ ok: true, value: { balanceLeft: r.credits, balanceUnit: 'CREDITS' } } as const)
-      : ({ ok: false, error: r.error } as const),
-  )
-  vi.mocked(fetchBalance).mockImplementation(() => Promise.resolve(queue.shift()!))
-}
-
 describe('provider registration', () => {
   it('registers the junie provider with all four families on the bridge port', async () => {
     running = await startExtension()
@@ -395,8 +382,10 @@ describe('bridge.getApiKey wiring', () => {
     running.fire({ type: 'session_start', reason: 'startup' }, firstCtx)
 
     // a later handler arrives with a different context: a naive per-ctx
-    // lookup would resolve nothing here, the captured registry must not
-    const replacedCtx = createFakeCtx({ model: junieModel, statuses: running.statuses })
+    // lookup would resolve nothing here, the captured registry must not.
+    // Non-Junie model on purpose: the point is the registry, and it keeps
+    // the fire-and-forget status sync from fetching without a queued result
+    const replacedCtx = createFakeCtx({ model: otherModel, statuses: running.statuses })
     running.fire(turnEnd, replacedCtx)
 
     const bridge = await capturedBridge()
@@ -426,3 +415,25 @@ describe('shutdown', () => {
     expect(close).toHaveBeenCalledTimes(1)
   })
 })
+
+/** A minimal ModelSelectEvent model. */
+const asModel = (m: { provider: string; id: string }) => m as never
+
+/** Serve the next balance fetches, in call order. Fetching past the end
+ *  fails the test loudly: a silent undefined would surface later as an
+ *  unrelated unhandled rejection in syncStatus. */
+function balanceAnswers(...results: Array<{ ok: true; credits: number } | { ok: false; error: string }>): void {
+  const queue = results.map((r) =>
+    r.ok
+      ? ({ ok: true, value: { balanceLeft: r.credits, balanceUnit: 'CREDITS' } } as const)
+      : ({ ok: false, error: r.error } as const),
+  )
+  const source = expect.getState().currentTestName
+  vi.mocked(fetchBalance).mockImplementation(() => {
+    const next = queue.shift()
+    if (next === undefined) {
+      throw new Error(`unexpected balance fetch: no result queued in "${source}"`)
+    }
+    return Promise.resolve(next)
+  })
+}
