@@ -57,6 +57,10 @@
   "scripts": {
     "check": "npm run agent-lint && npm run format:check && npm run typecheck && npm run lint",
     "test": "vitest run",
+    "test:unit": "vitest run src",
+    "test:unit:coverage": "vitest run src --coverage",
+    "test:integration": "vitest run test/integration.test.ts",
+    "test:watch": "vitest",
     "agent-lint": "agnix . -v --strict",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
