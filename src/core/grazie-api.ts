@@ -10,6 +10,8 @@ const UPSTREAM_BASE = 'https://ingrazzio-cloud-prod.labs.jb.gg'
 const GRAZIE_AUTH_BASE = 'https://ingrazzio-cloud-prod.labs.jb.gg'
 const BALANCE_TIMEOUT_MS = 8000
 const TEST_TIMEOUT_MS = 30_000
+const GOOGLE_PROJECT = 'jetbrains-grazie'
+const GRAZIE_AGENT = '{"name":"junie:cli","version":"26.11.4"}'
 
 const OPENAI_MODEL_MAP: Headers = {
   'openai-gpt-5-6-luna': 'gpt-5.6-luna',
@@ -154,12 +156,9 @@ function isGeminiModel(id: string) {
 // Google models are not served on an OpenAI-shaped route: Junie talks to them
 // through a Vertex-style generateContent path (LLMAccess$Companion.
 // googleGenerateContent), with "jetbrains-grazie" as the project.
-const GOOGLE_PROJECT = 'jetbrains-grazie'
 function googlePath(model: string, method: string) {
   return `/v1beta1/projects/${GOOGLE_PROJECT}/locations/global/publishers/google/models/${model}:${method}`
 }
-
-const grazieAgent = '{"name":"junie:cli","version":"26.11.4"}'
 
 function openaiHeaders(authHeader: string): Headers {
   const h: Headers = {
@@ -167,7 +166,7 @@ function openaiHeaders(authHeader: string): Headers {
     'Content-Type': 'application/json',
     Accept: 'text/event-stream,application/json',
     'Accept-Encoding': 'identity',
-    'Grazie-Agent': grazieAgent,
+    'Grazie-Agent': GRAZIE_AGENT,
     'X-LLM-Model': 'openai',
     'X-Keep-Path': 'true',
     'Openai-Version': '2020-11-07',
@@ -194,7 +193,7 @@ function anthropicHeaders(authHeader: string) {
     'Content-Type': 'application/json',
     Accept: 'text/event-stream,application/json',
     'Accept-Encoding': 'identity',
-    'Grazie-Agent': grazieAgent,
+    'Grazie-Agent': GRAZIE_AGENT,
     'X-LLM-Model': 'anthropic',
     'X-Keep-Path': 'true',
     'Openai-Version': '2020-11-07',
