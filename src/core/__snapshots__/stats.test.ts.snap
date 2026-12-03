@@ -1,0 +1,75 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`buildPlaceholderReport > snapshot for the plain report 1`] = `
+"**Junie Bridge** <version> — running on port 4711
+
+**Balance:** loading…
+
+**Models:** loading…"
+`;
+
+exports[`buildPlaceholderReport > snapshot for the test report 1`] = `
+"**Junie Bridge** <version> — running on port 4711
+
+**Balance:** loading…
+
+**Model health check:** probing all models… (this costs a few credits)"
+`;
+
+exports[`buildReportFor when the models list fails > marks the models section as unavailable but keeps the balance 1`] = `
+"**Junie Bridge** <version> — running on port 4711
+
+**Balance:** $1.00 remaining
+
+**License type:** \`AIP\`
+
+**Models:** unavailable — HTTP 500
+*If this persists, run /login to re-authenticate.*"
+`;
+
+exports[`buildReportFor — the final report > builds the plain report: header, balance, license, models 1`] = `
+"**Junie Bridge** <version> — running on port 4711
+
+**Balance:** $8.21 remaining
+
+**License type:** \`AIP\`
+
+**Models** (2):
+- claude-sonnet-5
+- gemini-4-neon"
+`;
+
+exports[`buildReportFor — the final report > builds the test report: health section and the probe cost 1`] = `
+"**Junie Bridge** <version> — running on port 4711
+
+**Balance:** $1.00 remaining
+
+**License type:** \`AIP\`
+
+**Model health check:** 1/2 OK · 6.1s
+- ✓ claude-sonnet-5 — 1.0s
+- ✗ openai-gpt-6-sol — HTTP 429 in 2.4s — quota gone
+
+**Test cost:** $0.0002"
+`;
+
+exports[`buildReportFor — the final report > notes the login hint when the balance is unavailable 1`] = `
+"**Junie Bridge** <version> — running on port 4711
+
+**Balance:** unavailable — token expired
+*If this persists, run /login to re-authenticate.*
+
+**Models** (1):
+- claude-sonnet-5"
+`;
+
+exports[`buildReportFor — the final report > renders the TRIAL license hint 1`] = `
+"**Junie Bridge** <version> — running on port 4711
+
+**Balance:** $0.50 remaining
+
+**License type:** \`TRIAL\`
+*Unexpected license type? Junie may hand out free trial credits on top of your paid subscription. Once your free credits are spent your paid quota should display.*
+
+**Models** (0):"
+`;

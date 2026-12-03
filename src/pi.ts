@@ -65,14 +65,13 @@ export default async function (pi: ExtensionAPI) {
       return
     }
 
-    // TODO: ugly. replace with zod
     const snap = await fetchBalance(bridge)
-    if (!snap || typeof snap.balanceLeft !== 'number' || statusToken !== token) return
+    if (!snap.ok || statusToken !== token) return
     try {
-      startBalance ??= snap.balanceLeft
-      const used = startBalance - snap.balanceLeft
-      const money = makeAmountFormatter(snap.balanceUnit)
-      ctx.ui.setStatus('junie', `Junie: ${money(snap.balanceLeft)} left · −${money(used)} this session`)
+      startBalance ??= snap.value.balanceLeft
+      const used = startBalance - snap.value.balanceLeft
+      const money = makeAmountFormatter(snap.value.balanceUnit)
+      ctx.ui.setStatus('junie', `Junie: ${money(snap.value.balanceLeft)} left · −${money(used)} this session`)
     } catch {
       // ctx is stale after session replacement/reload while the fetch was
       // in flight — the new instance owns the status line now, drop it.

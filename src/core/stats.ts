@@ -2,6 +2,8 @@ import pkg from '../../package.json'
 
 const { version: PLUGIN_VERSION } = pkg
 
+const loginSuggestion = '*If this persists, run /login to re-authenticate.*'
+
 /** Resolves the Junie API key — supplied by the caller to keep this module pi-agnostic. */
 export type ApiKeyResolver = () => Promise<string | undefined>
 
@@ -12,20 +14,35 @@ export type BalanceSnapshot = {
   balanceLeft: number
   balanceUnit: unknown
   licenseType?: string
-  error?: { message: string }
 }
 
-/** Balance snapshot from the bridge, or null on failure. */
-export async function fetchBalance(bridge: Bridge): Promise<BalanceSnapshot | null> {
-  try {
-    const res = await fetch(`http://localhost:${bridge.port}/junie/balance`, {
-      headers: await authHeaders(bridge),
-    })
-    if (!res.ok) return null
-    return (await res.json()) as BalanceSnapshot
-  } catch {
-    return null // best-effort — don't spam errors for a status line
-  }
+export type ModelsResponse = { data: Array<{ id: string }> }
+
+/** The outcome of a fallible stats call: the value, or what went wrong. */
+export type Result<T> = { ok: true; value: T } | { ok: false; error: string }
+
+/** Balance snapshot from the bridge — or an error saying what went wrong. */
+export async function fetchBalance(bridge: Bridge): Promise<Result<BalanceSnapshot>> {
+  return tryRun(async () => {
+    const res = await bridgeFetch(bridge, '/junie/balance', { headers: await authHeaders(bridge) })
+    if (!res.ok) throw new Error(await bridgeError(res))
+    const snap = (await res.json()) as BalanceSnapshot
+    // TODO: use zod instead
+    if (typeof snap.balanceLeft !== 'number') throw new Error('malformed balance response')
+    return snap
+  })
+}
+
+/** Model list from the bridge — or an error saying what went wrong. */
+export async function fetchModels(bridge: Bridge): Promise<Result<ModelsResponse>> {
+  return tryRun(async () => {
+    const res = await bridgeFetch(bridge, '/v1/models')
+    if (!res.ok) throw new Error(await bridgeError(res))
+    const models = (await res.json()) as ModelsResponse
+    // TODO: use zod instead
+    if (!Array.isArray(models.data)) throw new Error('malformed models response')
+    return models
+  })
 }
 
 /** Grazie reports credits; /auth/test reports plain USD for some licence types. */
@@ -63,15 +80,40 @@ export async function buildTestReport(bridge: Bridge): Promise<string> {
   // single concurrent reading would be neither pre- nor post-test — and the
   // delta makes the "costs a few credits" caveat concrete.
   const before = await fetchBalance(bridge)
-  const testSection = await buildHealthSection(bridge)
+  const health = await fetchHealth(bridge)
   const after = await fetchBalance(bridge)
 
   const base = await buildReport(bridge, {
     skipModels: true,
-    balanceInfo: after ?? before,
+    balanceInfo: after.ok ? after : before,
   })
+
+  const healthSection = health.ok
+    ? renderHealthSection(health.value)
+    : [`**Model health check:** failed — ${health.error}`, loginSuggestion].join('\n')
+
   const cost = costLine(before, after)
-  return [base, '', testSection, '', cost].filter((part) => part !== undefined).join('\n')
+  return [base, '', healthSection, '', cost].filter((part) => part !== undefined).join('\n')
+}
+
+/** Run a closure, turning any failure into a Result error. */
+async function tryRun<T>(run: () => Promise<T>): Promise<Result<T>> {
+  try {
+    return { ok: true, value: await run() }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) }
+  }
+}
+
+/** Fetch from the bridge; network failures become "no response from the proxy". */
+async function bridgeFetch(bridge: Bridge, path: string, init?: RequestInit): Promise<Response> {
+  return await fetch(`http://localhost:${bridge.port}${path}`, init)
+}
+
+/** The error detail from a bridge error response, or its status as fallback. */
+async function bridgeError(res: Response): Promise<string> {
+  const err = (await res.json().catch(() => null)) as { error?: { message?: string } } | null
+  return err?.error?.message ?? `HTTP ${res.status}`
 }
 
 /** Bearer headers for bridge-internal calls, from the resolved API key. */
@@ -100,96 +142,88 @@ function reportHeader({ port }: Bridge): string[] {
   return [`**Junie Bridge** ${PLUGIN_VERSION} — running on port ${port}`]
 }
 
-type ModelsResponse = { data?: Array<{ id: string }> }
+type HealthResults = {
+  results: Array<{ id: string; ok: boolean; status: number; latencyMs: number; error?: string }>
+  totalMs: number
+}
+
+function fetchHealth(bridge: Bridge): Promise<Result<HealthResults>> {
+  return tryRun(async () => {
+    const res = await bridgeFetch(bridge, '/junie/test', { headers: await authHeaders(bridge) })
+    if (!res.ok) throw new Error(await bridgeError(res))
+    const data = (await res.json()) as HealthResults
+    // TODO: use zod instead
+    if (!Array.isArray(data.results)) throw new Error('malformed health check response')
+    return data
+  })
+}
+
+function renderHealthSection({ results, totalMs }: HealthResults): string {
+  const lines = []
+  const okCount = results.filter((r) => r.ok).length
+  lines.push(`**Model health check:** ${okCount}/${results.length} OK · ${(totalMs / 1000).toFixed(1)}s`)
+  for (const r of results) {
+    const mark = r.ok ? '✓' : '✗'
+    const latency = `${(r.latencyMs / 1000).toFixed(1)}s`
+    const detail = r.ok
+      ? latency
+      : `HTTP ${r.status} in ${latency}${r.error ? ` — ${r.error.split('\n')[0].slice(0, 120)}` : ''}`
+    lines.push(`- ${mark} ${r.id} — ${detail}`)
+  }
+  return lines.join('\n')
+}
 
 async function buildReport(
   bridge: Bridge,
-  opts?: { skipModels?: boolean; balanceInfo?: BalanceSnapshot | null },
+  opts?: { skipModels?: boolean; balanceInfo?: Result<BalanceSnapshot> },
 ): Promise<string> {
-  try {
-    const modelsRes = opts?.skipModels ? null : await fetch(`http://localhost:${bridge.port}/v1/models`)
-    const modelsInfo = modelsRes && modelsRes.ok ? ((await modelsRes.json().catch(() => null)) as ModelsResponse) : null
+  const balance = opts?.balanceInfo ?? (await fetchBalance(bridge))
+  // undefined in test mode — the health section lists the models instead
+  const models = opts?.skipModels ? undefined : await fetchModels(bridge)
 
-    const balanceInfo = opts?.balanceInfo ?? (await fetchBalance(bridge))
+  const lines = reportHeader(bridge)
+  lines.push('')
 
-    const lines = reportHeader(bridge)
-    lines.push('')
+  if (balance.ok) {
+    const { balanceLeft, balanceUnit, licenseType } = balance.value
+    const money = makeAmountFormatter(balanceUnit)
+    lines.push(`**Balance:** ${money(balanceLeft)} remaining`)
 
-    if (balanceInfo?.balanceLeft != null) {
-      const money = makeAmountFormatter(balanceInfo.balanceUnit)
-      lines.push(`**Balance:** ${money(balanceInfo.balanceLeft)} remaining`)
-
-      if (balanceInfo.licenseType) {
-        lines.push('')
-        lines.push(`**License type:** \`${balanceInfo.licenseType}\``)
-        if (balanceInfo.licenseType === 'TRIAL') {
-          lines.push(
-            '*Unexpected license type? Junie may hand out free trial credits on top of your paid subscription.' +
-              ' Once your free credits are spent your paid quota should display.*',
-          )
-        }
-      }
-    } else {
-      const reason = balanceInfo?.error?.message ?? 'no response from the proxy'
-      lines.push(`**Balance:** unavailable — ${reason}`)
-      lines.push('*If this persists, run /login to re-authenticate.*')
-    }
-
-    if (modelsInfo?.data) {
+    if (licenseType) {
       lines.push('')
-      lines.push(`**Models** (${modelsInfo.data.length}):`)
-      for (const m of modelsInfo.data) {
+      lines.push(`**License type:** \`${licenseType}\``)
+      if (licenseType === 'TRIAL') {
+        lines.push(
+          '*Unexpected license type? Junie may hand out free trial credits on top of your paid subscription.' +
+            ' Once your free credits are spent your paid quota should display.*',
+        )
+      }
+    }
+  } else {
+    lines.push(`**Balance:** unavailable — ${balance.error}`)
+    lines.push(loginSuggestion)
+  }
+
+  if (models) {
+    lines.push('')
+    if (models.ok) {
+      lines.push(`**Models** (${models.value.data.length}):`)
+      for (const m of models.value.data) {
         lines.push(`- ${m.id}`)
       }
+    } else {
+      lines.push(`**Models:** unavailable — ${models.error}`)
+      lines.push(loginSuggestion)
     }
-
-    return lines.join('\n')
-  } catch (e) {
-    return [...reportHeader(bridge), '', `**Error:** ${e instanceof Error ? e.message : String(e)}`].join('\n')
   }
+
+  return lines.join('\n')
 }
 
 /** `**Test cost:** $0.0002` — undefined only when a balance reading failed. */
-function costLine(before: BalanceSnapshot | null, after: BalanceSnapshot | null): string | undefined {
-  if (before?.balanceLeft == null || after?.balanceLeft == null) return undefined
-  const spent = before.balanceLeft - after.balanceLeft
-  const money = makeAmountFormatter(after.balanceUnit ?? before.balanceUnit)
+function costLine(before: Result<BalanceSnapshot>, after: Result<BalanceSnapshot>): string | undefined {
+  if (!before.ok || !after.ok) return undefined
+  const spent = before.value.balanceLeft - after.value.balanceLeft
+  const money = makeAmountFormatter(after.value.balanceUnit ?? before.value.balanceUnit)
   return `**Test cost:** ${money(spent)}`
-}
-
-async function buildHealthSection(bridge: Bridge): Promise<string> {
-  try {
-    const res = await fetch(`http://localhost:${bridge.port}/junie/test`, {
-      headers: await authHeaders(bridge),
-    })
-    if (!res.ok) {
-      const err = (await res.json().catch(() => null)) as {
-        error?: { message?: string }
-      } | null
-      return [
-        `**Model health check:** failed — ${err?.error?.message ?? `HTTP ${res.status}`}`,
-        '*If this persists, run /login to re-authenticate.*',
-      ].join('\n')
-    }
-
-    const { results, totalMs } = (await res.json()) as {
-      results: Array<{ id: string; ok: boolean; status: number; latencyMs: number; error?: string }>
-      totalMs: number
-    }
-
-    const lines = []
-    const okCount = results.filter((r) => r.ok).length
-    lines.push(`**Model health check:** ${okCount}/${results.length} OK · ${(totalMs / 1000).toFixed(1)}s`)
-    for (const r of results) {
-      const mark = r.ok ? '✓' : '✗'
-      const latency = `${(r.latencyMs / 1000).toFixed(1)}s`
-      const detail = r.ok
-        ? latency
-        : `HTTP ${r.status} in ${latency}${r.error ? ` — ${r.error.split('\n')[0].slice(0, 120)}` : ''}`
-      lines.push(`- ${mark} ${r.id} — ${detail}`)
-    }
-    return lines.join('\n')
-  } catch (e) {
-    return `**Model health check:** error — ${e instanceof Error ? e.message : String(e)}`
-  }
 }
