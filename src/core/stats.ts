@@ -5,44 +5,14 @@ const { version: PLUGIN_VERSION } = pkg
 /** Resolves the Junie API key — supplied by the caller to keep this module pi-agnostic. */
 export type ApiKeyResolver = () => Promise<string | undefined>
 
+/** Everything the stats functions need to reach the bridge. */
+export type Bridge = { port: number; getApiKey: ApiKeyResolver }
+
 export type BalanceSnapshot = {
   balanceLeft: number
   balanceUnit: unknown
   licenseType?: string
   error?: { message: string }
-}
-
-/** Everything the stats functions need to reach the bridge. */
-export type Bridge = { port: number; getApiKey: ApiKeyResolver }
-
-/** Bearer headers for bridge-internal calls, from the resolved API key. */
-export async function authHeaders({ getApiKey }: Bridge): Promise<Record<string, string>> {
-  const apiKey = await getApiKey()
-  return apiKey ? { Authorization: `Bearer ${apiKey}` } : {}
-}
-
-// 100,000 Grazie credits = 1 USD (from ai.grazie.utils.mpp.money.Credit.CREDITS_IN_DOLLAR)
-const CREDITS_PER_USD = 100_000
-
-export function creditsToUsd(credits: number): number {
-  return credits / CREDITS_PER_USD
-}
-
-export function formatDollars(value: number): string {
-  // Two decimals normally; keep showing digits when that would render as
-  // $0.00 — probe costs are real money, just tiny.
-  const fixed = value.toFixed(2)
-  if (Number(fixed) === 0 && value !== 0) return `$${value.toFixed(4)}`
-  return `$${fixed}`
-}
-
-/** Grazie reports credits; /auth/test reports plain USD for some licence types. */
-export function makeAmountFormatter(balanceUnit: unknown) {
-  const isCredits = balanceUnit === 'CREDITS'
-  return (value: number | undefined): string | undefined =>
-    typeof value === 'number' && Number.isFinite(value)
-      ? formatDollars(isCredits ? creditsToUsd(value) : value)
-      : undefined
 }
 
 /** Balance snapshot from the bridge, or null on failure. */
@@ -58,14 +28,81 @@ export async function fetchBalance(bridge: Bridge): Promise<BalanceSnapshot | nu
   }
 }
 
+/** Grazie reports credits; /auth/test reports plain USD for some licence types. */
+export function makeAmountFormatter(balanceUnit: unknown) {
+  const isCredits = balanceUnit === 'CREDITS'
+  return (value: number | undefined): string | undefined =>
+    typeof value === 'number' && Number.isFinite(value)
+      ? formatDollars(isCredits ? creditsToUsd(value) : value)
+      : undefined
+}
+
+/** The report for the /junie command — `test` probes every model live. */
+export function buildReportFor(bridge: Bridge, isTest: boolean): Promise<string> {
+  return isTest ? buildTestReport(bridge) : buildReport(bridge)
+}
+
+/** Local-only opening text so the overlay can show before the network calls land. */
+export function buildPlaceholderReport(bridge: Bridge, isTest: boolean): string {
+  const lines = isTest
+    ? [
+        ...reportHeader(bridge),
+        '',
+        '**Balance:** loading…',
+        '',
+        '**Model health check:** probing all models… (this costs a few credits)',
+      ]
+    : [...reportHeader(bridge), '', '**Balance:** loading…', '', '**Models:** loading…']
+  return lines.join('\n')
+}
+
+export async function buildTestReport(bridge: Bridge): Promise<string> {
+  // In test mode the health check subsumes the plain model list — it shows
+  // every model AND whether it answers — so buildReport skips that section.
+  // The balance is read before and after the probes: they cost credits, so a
+  // single concurrent reading would be neither pre- nor post-test — and the
+  // delta makes the "costs a few credits" caveat concrete.
+  const before = await fetchBalance(bridge)
+  const testSection = await buildHealthSection(bridge)
+  const after = await fetchBalance(bridge)
+
+  const base = await buildReport(bridge, {
+    skipModels: true,
+    balanceInfo: after ?? before,
+  })
+  const cost = costLine(before, after)
+  return [base, '', testSection, '', cost].filter((part) => part !== undefined).join('\n')
+}
+
+/** Bearer headers for bridge-internal calls, from the resolved API key. */
+async function authHeaders({ getApiKey }: Bridge): Promise<Record<string, string>> {
+  const apiKey = await getApiKey()
+  return apiKey ? { Authorization: `Bearer ${apiKey}` } : {}
+}
+
+// 100,000 Grazie credits = 1 USD (from ai.grazie.utils.mpp.money.Credit.CREDITS_IN_DOLLAR)
+const CREDITS_PER_USD = 100_000
+
+function creditsToUsd(credits: number): number {
+  return credits / CREDITS_PER_USD
+}
+
+function formatDollars(value: number): string {
+  // Two decimals normally; keep showing digits when that would render as
+  // $0.00 — probe costs are real money, just tiny.
+  const fixed = value.toFixed(2)
+  if (Number(fixed) === 0 && value !== 0) return `$${value.toFixed(4)}`
+  return `$${fixed}`
+}
+
 /** The lines that need no network — everything the proxy already knows. */
-export function reportHeader({ port }: Bridge): string[] {
+function reportHeader({ port }: Bridge): string[] {
   return [`**Junie Bridge** ${PLUGIN_VERSION} — running on port ${port}`]
 }
 
 type ModelsResponse = { data?: Array<{ id: string }> }
 
-export async function buildReport(
+async function buildReport(
   bridge: Bridge,
   opts?: { skipModels?: boolean; balanceInfo?: BalanceSnapshot | null },
 ): Promise<string> {
@@ -113,14 +150,14 @@ export async function buildReport(
 }
 
 /** `**Test cost:** $0.0002` — undefined only when a balance reading failed. */
-export function costLine(before: BalanceSnapshot | null, after: BalanceSnapshot | null): string | undefined {
+function costLine(before: BalanceSnapshot | null, after: BalanceSnapshot | null): string | undefined {
   if (before?.balanceLeft == null || after?.balanceLeft == null) return undefined
   const spent = before.balanceLeft - after.balanceLeft
   const money = makeAmountFormatter(after.balanceUnit ?? before.balanceUnit)
   return `**Test cost:** ${money(spent)}`
 }
 
-export async function buildHealthSection(bridge: Bridge): Promise<string> {
+async function buildHealthSection(bridge: Bridge): Promise<string> {
   try {
     const res = await fetch(`http://localhost:${bridge.port}/junie/test`, {
       headers: await authHeaders(bridge),
@@ -155,41 +192,4 @@ export async function buildHealthSection(bridge: Bridge): Promise<string> {
   } catch (e) {
     return `**Model health check:** error — ${e instanceof Error ? e.message : String(e)}`
   }
-}
-
-/** Local-only opening text so the overlay can show before the network calls land. */
-export function buildPlaceholderReport(bridge: Bridge, isTest: boolean): string {
-  const lines = isTest
-    ? [
-        ...reportHeader(bridge),
-        '',
-        '**Balance:** loading…',
-        '',
-        '**Model health check:** probing all models… (this costs a few credits)',
-      ]
-    : [...reportHeader(bridge), '', '**Balance:** loading…', '', '**Models:** loading…']
-  return lines.join('\n')
-}
-
-/** The report for the /junie command — `test` probes every model live. */
-export function buildReportFor(bridge: Bridge, isTest: boolean): Promise<string> {
-  return isTest ? buildTestReport(bridge) : buildReport(bridge)
-}
-
-export async function buildTestReport(bridge: Bridge): Promise<string> {
-  // In test mode the health check subsumes the plain model list — it shows
-  // every model AND whether it answers — so buildReport skips that section.
-  // The balance is read before and after the probes: they cost credits, so a
-  // single concurrent reading would be neither pre- nor post-test — and the
-  // delta makes the "costs a few credits" caveat concrete.
-  const before = await fetchBalance(bridge)
-  const testSection = await buildHealthSection(bridge)
-  const after = await fetchBalance(bridge)
-
-  const base = await buildReport(bridge, {
-    skipModels: true,
-    balanceInfo: after ?? before,
-  })
-  const cost = costLine(before, after)
-  return [base, '', testSection, '', cost].filter((part) => part !== undefined).join('\n')
 }

@@ -28,6 +28,57 @@ export function createLiveReport(initial: string): LiveReport {
   }
 }
 
+/** Show a report in a dismissible overlay, outside the conversation. */
+export async function showOverlay(ctx: ExtensionCommandContext, report: LiveReport): Promise<void> {
+  // Rendered by hand rather than with pi-tui's Markdown component: this is
+  // content-aware — money amounts, `code` and labels get distinct colours —
+  // and the report scrolls itself (Markdown does not clip or scroll).
+  await ctx.ui.custom((tui, theme, keybindings, done) => {
+    report.bind(() => tui.requestRender())
+
+    // The TUI does not clip a component to the terminal — anything too tall
+    // just pushes the conversation off-screen. So the report scrolls itself.
+    let offset = 0
+
+    return {
+      render(width: number) {
+        const inner = Math.max(20, width - 2)
+        const body = report.markdown.split('\n').flatMap((raw) => renderReportLine(raw, inner, theme))
+
+        const viewport = Math.max(5, (process.stdout.rows ?? 24) - 10)
+        const maxOffset = Math.max(0, body.length - viewport)
+        offset = Math.min(offset, maxOffset)
+
+        const rule = theme.fg('accent', '─'.repeat(width))
+        const hint =
+          maxOffset > 0
+            ? ` ↑/↓ to scroll (${offset + 1}-${Math.min(offset + viewport, body.length)} of ${body.length}) · Enter/Esc to close`
+            : ' Press Enter or Esc to close'
+
+        return [rule, ...body.slice(offset, offset + viewport), theme.fg('dim', hint), rule]
+      },
+      invalidate() {},
+      handleInput(data: string) {
+        if (keybindings.matches(data, 'tui.select.cancel') || keybindings.matches(data, 'tui.select.confirm')) {
+          done(undefined)
+          return
+        }
+        let step = 0
+        if (keybindings.matches(data, 'tui.select.up') || data === 'k') step -= 1
+        else if (keybindings.matches(data, 'tui.select.down') || data === 'j') step += 1
+        else if (keybindings.matches(data, 'tui.select.pageUp')) step -= 10
+        else if (keybindings.matches(data, 'tui.select.pageDown') || data === ' ') step += 10
+        if (step !== 0) {
+          offset = Math.max(0, offset + step)
+          tui.requestRender()
+        }
+      },
+    }
+  })
+
+  report.bind(undefined)
+}
+
 /** A run of text with one style — styling is applied after wrapping, so that
  *  the ANSI escapes never confuse the width arithmetic. */
 type Span = { text: string; color?: ThemeColor; bold?: boolean; italic?: boolean }
@@ -121,55 +172,4 @@ function renderReportLine(raw: string, width: number, theme: Theme): string[] {
 
   // Plain body text (the model list) — full contrast, it is meant to be read
   return wrapSpans(valueSpans(plain, 'text'), available, indent, theme)
-}
-
-/** Show a report in a dismissible overlay, outside the conversation. */
-export async function showOverlay(ctx: ExtensionCommandContext, report: LiveReport): Promise<void> {
-  // Rendered by hand rather than with pi-tui's Markdown component: this is
-  // content-aware — money amounts, `code` and labels get distinct colours —
-  // and the report scrolls itself (Markdown does not clip or scroll).
-  await ctx.ui.custom((tui, theme, keybindings, done) => {
-    report.bind(() => tui.requestRender())
-
-    // The TUI does not clip a component to the terminal — anything too tall
-    // just pushes the conversation off-screen. So the report scrolls itself.
-    let offset = 0
-
-    return {
-      render(width: number) {
-        const inner = Math.max(20, width - 2)
-        const body = report.markdown.split('\n').flatMap((raw) => renderReportLine(raw, inner, theme))
-
-        const viewport = Math.max(5, (process.stdout.rows ?? 24) - 10)
-        const maxOffset = Math.max(0, body.length - viewport)
-        offset = Math.min(offset, maxOffset)
-
-        const rule = theme.fg('accent', '─'.repeat(width))
-        const hint =
-          maxOffset > 0
-            ? ` ↑/↓ to scroll (${offset + 1}-${Math.min(offset + viewport, body.length)} of ${body.length}) · Enter/Esc to close`
-            : ' Press Enter or Esc to close'
-
-        return [rule, ...body.slice(offset, offset + viewport), theme.fg('dim', hint), rule]
-      },
-      invalidate() {},
-      handleInput(data: string) {
-        if (keybindings.matches(data, 'tui.select.cancel') || keybindings.matches(data, 'tui.select.confirm')) {
-          done(undefined)
-          return
-        }
-        let step = 0
-        if (keybindings.matches(data, 'tui.select.up') || data === 'k') step -= 1
-        else if (keybindings.matches(data, 'tui.select.down') || data === 'j') step += 1
-        else if (keybindings.matches(data, 'tui.select.pageUp')) step -= 10
-        else if (keybindings.matches(data, 'tui.select.pageDown') || data === ' ') step += 10
-        if (step !== 0) {
-          offset = Math.max(0, offset + step)
-          tui.requestRender()
-        }
-      },
-    }
-  })
-
-  report.bind(undefined)
 }

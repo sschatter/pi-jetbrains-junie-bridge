@@ -17,6 +17,65 @@ export type Credentials = {
   expires: number
 }
 
+/** Full PKCE login: callback server, browser authorization, token exchange. */
+export async function junieLogin(handle: LoginHandle): Promise<Credentials> {
+  const pkce = generatePKCE()
+  const authState = randomBytes(16).toString('hex')
+  const { server, port, waitForCallback } = await startCallbackServer(handle.signal)
+  const redirectUri = `http://localhost:${port}`
+  const authUrl = buildAuthUrl(port, pkce.codeChallenge, authState)
+
+  // Tell the host to show the URL and open the browser
+  handle.onAuth(authUrl)
+
+  try {
+    const callback = await waitForCallback()
+    if (callback.state !== authState) throw new Error('OAuth state mismatch')
+
+    const tokenResponse = await exchangeCodeForToken(callback.code, pkce.codeVerifier, redirectUri)
+
+    const expiresIn = tokenResponse.expires_in
+    const expiresMs = expiresIn
+      ? Date.now() + expiresIn * 1000 - 60 * 1000 // 60s safety margin
+      : Date.now() + 3600 * 1000 // fallback 1h
+
+    return {
+      access: tokenResponse.access_token,
+      refresh: tokenResponse.refresh_token,
+      expires: expiresMs,
+    }
+  } finally {
+    server.close()
+  }
+}
+
+/** Refresh an expired access token. */
+export async function junieRefreshToken(credentials: Credentials): Promise<Credentials> {
+  const body = new URLSearchParams({
+    grant_type: 'refresh_token',
+    refresh_token: credentials.refresh,
+    client_id: OAUTH.clientId,
+  })
+  const res = await fetch(OAUTH.tokenEndpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body,
+  })
+  if (!res.ok) throw new Error(`Token refresh failed: ${res.status} ${await res.text()}`)
+
+  // TODO: validate data, maybe with zod?
+  const data = (await res.json()) as TokenResponse
+
+  const expiresIn = data.expires_in
+  const expiresMs = expiresIn ? Date.now() + expiresIn * 1000 - 60 * 1000 : Date.now() + 3600 * 1000
+
+  return {
+    access: data.access_token,
+    refresh: data.refresh_token ?? credentials.refresh,
+    expires: expiresMs,
+  }
+}
+
 const OAUTH = {
   tokenEndpoint: 'https://oauth.account.jetbrains.com/oauth2/token',
   loginInitialUrl: 'https://junie.jetbrains.com/cli-auth',
@@ -126,63 +185,4 @@ async function exchangeCodeForToken(code: string, codeVerifier: string, redirect
   if (!res.ok) throw new Error(`Token exchange failed: ${res.status} ${await res.text()}`)
   // TODO: verify the response - maybe with zod?
   return (await res.json()) as TokenResponse
-}
-
-/** Full PKCE login: callback server, browser authorization, token exchange. */
-export async function junieLogin(handle: LoginHandle): Promise<Credentials> {
-  const pkce = generatePKCE()
-  const authState = randomBytes(16).toString('hex')
-  const { server, port, waitForCallback } = await startCallbackServer(handle.signal)
-  const redirectUri = `http://localhost:${port}`
-  const authUrl = buildAuthUrl(port, pkce.codeChallenge, authState)
-
-  // Tell the host to show the URL and open the browser
-  handle.onAuth(authUrl)
-
-  try {
-    const callback = await waitForCallback()
-    if (callback.state !== authState) throw new Error('OAuth state mismatch')
-
-    const tokenResponse = await exchangeCodeForToken(callback.code, pkce.codeVerifier, redirectUri)
-
-    const expiresIn = tokenResponse.expires_in
-    const expiresMs = expiresIn
-      ? Date.now() + expiresIn * 1000 - 60 * 1000 // 60s safety margin
-      : Date.now() + 3600 * 1000 // fallback 1h
-
-    return {
-      access: tokenResponse.access_token,
-      refresh: tokenResponse.refresh_token,
-      expires: expiresMs,
-    }
-  } finally {
-    server.close()
-  }
-}
-
-/** Refresh an expired access token. */
-export async function junieRefreshToken(credentials: Credentials): Promise<Credentials> {
-  const body = new URLSearchParams({
-    grant_type: 'refresh_token',
-    refresh_token: credentials.refresh,
-    client_id: OAUTH.clientId,
-  })
-  const res = await fetch(OAUTH.tokenEndpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body,
-  })
-  if (!res.ok) throw new Error(`Token refresh failed: ${res.status} ${await res.text()}`)
-
-  // TODO: validate data, maybe with zod?
-  const data = (await res.json()) as TokenResponse
-
-  const expiresIn = data.expires_in
-  const expiresMs = expiresIn ? Date.now() + expiresIn * 1000 - 60 * 1000 : Date.now() + 3600 * 1000
-
-  return {
-    access: data.access_token,
-    refresh: data.refresh_token ?? credentials.refresh,
-    expires: expiresMs,
-  }
 }

@@ -1,9 +1,7 @@
 /**
  * Junie model definitions for Pi extension provider registration.
- *
  * KNOWN_GRAZIE_MODELS: master list of Grazie model IDs (from Junie CLI v3013.7).
  * buildProviderModels(): builds ProviderModelConfig[] for pi.registerProvider().
- * cleanOldModelsJson(): removes stale junie entries from ~/.pi/agent/models.json.
  */
 import type { ProviderModelConfig } from '@earendil-works/pi-coding-agent'
 import type { Api, Model } from '@earendil-works/pi-ai'
@@ -137,17 +135,6 @@ const PREFIX_BY_TYPE: Record<string, string> = {
   openai: 'openai-',
 }
 
-/**
- * Build ProviderModelConfig[] for pi.registerProvider().
- * OpenAI and Grok models override api to "openai-responses" (Responses API) so
- * reasoning effort can be combined with function tools; they inherit
- * provider-level baseUrl. Claude and Gemini models get per-model overrides
- * (api + baseUrl), since both speak their own protocol on their own route.
- * (api + baseUrl), since both speak their own protocol on their own route.
- * All of them inherit provider-level baseUrl.
- * @param {"openai" | "claude" | "grok" | "gemini"} type
- * @param {number} [port] — required for claude/gemini (per-model baseUrl override)
- */
 export function buildProviderModels(type: string, port: number): ProviderModelConfig[] {
   const prefix = PREFIX_BY_TYPE[type]
   // Gemini goes through pi-ai's Google client, which ignores the OpenAI/Claude

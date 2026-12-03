@@ -1,24 +1,16 @@
-/** The Junie/Grazie client — the only module that talks upstream.
- *  Forwarders throw UnsupportedModelError for wrong-family models; upstream
- *  477 (X-Free-Google-Api rejected) flips a one-way flag and yields a 503. */
+/**
+ * The Junie/Grazie client — the only module that talks upstream.
+ * Forwarders throw UnsupportedModelError for wrong-family models; upstream
+ * 477 (X-Free-Google-Api rejected) flips a one-way flag and yields a 503.
+ */
 
 import { KNOWN_GRAZIE_MODELS } from './models'
 
-export type Headers = Record<string, string>
-
-// ─── Upstream Config ─────────────────────────────────────────────────────────
 const UPSTREAM_BASE = 'https://ingrazzio-cloud-prod.labs.jb.gg'
 const GRAZIE_AUTH_BASE = 'https://ingrazzio-cloud-prod.labs.jb.gg'
-
-// Balance/quota lookups back a status line and the /junie command — better to
-// report a missing number than to keep the user waiting.
 const BALANCE_TIMEOUT_MS = 8000
+const TEST_TIMEOUT_MS = 30_000
 
-// X-Free-Google-Api can start rejected (upstream 477); the flag flips off
-// once and stays off for the proxy's lifetime.
-const grazieState: { freeGoogleApi: boolean } = { freeGoogleApi: true }
-
-// ─── Model ID Mapping ───────────────────────────────────────────────────────
 const OPENAI_MODEL_MAP: Headers = {
   'openai-gpt-5-6-luna': 'gpt-5.6-luna',
   'openai-gpt-5-6-terra': 'gpt-5.6-terra',
@@ -35,6 +27,123 @@ const OPENAI_MODEL_MAP: Headers = {
 const GROK_MODEL_MAP: Headers = {
   'grok-4-6': 'grok-4.6',
   'grok-4-7': 'grok-4.7',
+}
+
+// X-Free-Google-Api can start rejected (upstream 477); the flag flips off
+// once and stays off for the proxy's lifetime.
+const grazieState: { freeGoogleApi: boolean } = { freeGoogleApi: true }
+
+type Headers = Record<string, string>
+type JsonRecord = Record<string, unknown>
+export type ModelPayload = JsonRecord & { model: string }
+
+export type ModelTestResult = {
+  id: string
+  ok: boolean
+  status: number
+  latencyMs: number
+  error?: string
+}
+
+/** Thrown by forwarders for models that don't belong on their endpoint (→ 400). */
+export class UnsupportedModelError extends Error {
+  constructor(
+    public readonly model: string,
+    public readonly endpoint: string,
+  ) {
+    super(`Model ${model} is not supported via ${endpoint}.`)
+  }
+}
+
+export async function forwardOpenAI(payload: ModelPayload, authHeader: string) {
+  requireOpenAI(payload, '/v1/chat/completions. Use claude-* models via /v1/messages')
+  const url = `${UPSTREAM_BASE}/v1/chat/completions`
+  const body = sanitizeOpenAI(payload)
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: openaiHeaders(authHeader),
+    body: JSON.stringify(body),
+  })
+  if (res.status === 477 && grazieState.freeGoogleApi) {
+    grazieState.freeGoogleApi = false
+    throw new FreeGoogleApiRejectedError()
+  }
+  return res
+}
+
+export async function forwardResponses(payload: ModelPayload, authHeader: string) {
+  requireResponses(payload, '/v1/responses. Use claude-* models via /v1/messages')
+  const url = `${UPSTREAM_BASE}/v1/responses`
+  const body = sanitizeResponses(payload)
+  const headers = isGrokModel(payload.model) ? grokHeaders(authHeader) : openaiHeaders(authHeader)
+  const res = await fetch(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body),
+  })
+  if (res.status === 477 && grazieState.freeGoogleApi) {
+    grazieState.freeGoogleApi = false
+    throw new FreeGoogleApiRejectedError()
+  }
+  return res
+}
+
+export async function forwardGoogle(model: string, method: string, search: string, body: string, authHeader: string) {
+  if (!isGeminiModel(model)) throw new UnsupportedModelError(model, `the Google route`)
+  const url = `${UPSTREAM_BASE}${googlePath(model, method)}${search}`
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: googleHeaders(authHeader),
+    body,
+  })
+  if (res.status === 477 && grazieState.freeGoogleApi) {
+    grazieState.freeGoogleApi = false
+    throw new FreeGoogleApiRejectedError()
+  }
+  return res
+}
+
+export async function forwardAnthropic(payload: ModelPayload, authHeader: string) {
+  requireAnthropic(payload, '/v1/messages. It should use /v1/chat/completions')
+  const url = `${UPSTREAM_BASE}/v1/messages`
+  const body = sanitizeAnthropic(payload)
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: anthropicHeaders(authHeader),
+    body: JSON.stringify(body),
+  })
+  if (res.status === 477 && grazieState.freeGoogleApi) {
+    grazieState.freeGoogleApi = false
+    throw new FreeGoogleApiRejectedError()
+  }
+  return res
+}
+
+/** Raw Grazie /auth/test response — license info and remaining balance. */
+export async function fetchAuthTest(authHeader: string): Promise<Response> {
+  return fetch(`${GRAZIE_AUTH_BASE}/auth/test`, {
+    headers: { Authorization: authHeader },
+    signal: AbortSignal.timeout(BALANCE_TIMEOUT_MS),
+  })
+}
+
+export async function probeAllModels(authHeader: string) {
+  const started = Date.now()
+  const results = await Promise.all(KNOWN_GRAZIE_MODELS.map((m) => probeModel(m, authHeader)))
+  return { totalMs: Date.now() - started, results }
+}
+
+export function extractErrorMessage(e: unknown): string {
+  const err = e as Error & { cause?: Error & { code?: string; cause?: Error } }
+  const parts: string[] = [err?.message ?? String(e)]
+  const cause = err?.cause
+  if (cause) {
+    parts.push(cause.message ?? String(cause))
+    if (cause.code) parts.push(`code=${cause.code}`)
+    const inner = cause.cause
+    if (inner) parts.push(inner.message ?? String(inner))
+  }
+  return parts.filter(Boolean).join(' — ')
 }
 
 function resolveOpenAIModelId(modelId: string) {
@@ -108,7 +217,6 @@ function anthropicHeaders(authHeader: string) {
   return h
 }
 
-// ─── Payload Sanitization ───────────────────────────────────────────────────
 const OPENAI_ALLOWED = new Set([
   'model',
   'messages',
@@ -170,19 +278,6 @@ const RESPONSES_ALLOWED = new Set([
   'cache_control',
 ])
 
-export type JsonRecord = Record<string, unknown>
-export type ModelPayload = JsonRecord & { model: string }
-
-/** Thrown by forwarders for models that don't belong on their endpoint (→ 400). */
-export class UnsupportedModelError extends Error {
-  constructor(
-    public readonly model: string,
-    public readonly endpoint: string,
-  ) {
-    super(`Model ${model} is not supported via ${endpoint}.`)
-  }
-}
-
 function sanitizeOpenAI(payload: ModelPayload): JsonRecord {
   const safe: ModelPayload = { model: payload.model }
   for (const [k, v] of Object.entries(payload)) {
@@ -225,13 +320,12 @@ function sanitizeSystem(system: unknown): unknown {
   })
 }
 
-// ─── Upstream Requests ──────────────────────────────────────────────────────
-function rejectFreeGoogleApi(): Response | undefined {
-  // Upstream 477 means "X-Free-Google-Api not accepted here" — flip the flag
-  // off once and tell the client to retry; the retry omits the header.
-  if (!grazieState.freeGoogleApi) return undefined
-  grazieState.freeGoogleApi = false
-  return new Response('upstream returned 477, retrying without X-Free-Google-Api', { status: 503 })
+/** Thrown by forwarders when upstream rejects X-Free-Google-Api with 477 —
+ *  the flag flips off once and the server maps this to a retryable 503. */
+export class FreeGoogleApiRejectedError extends Error {
+  constructor() {
+    super('upstream returned 477, retrying without X-Free-Google-Api')
+  }
 }
 
 function requireOpenAI(payload: ModelPayload, endpoint: string): void {
@@ -247,70 +341,6 @@ function requireResponses(payload: ModelPayload, endpoint: string): void {
 function requireAnthropic(payload: ModelPayload, endpoint: string): void {
   if (!isAnthropicModel(payload.model)) throw new UnsupportedModelError(payload.model, endpoint)
 }
-
-export async function forwardOpenAI(payload: ModelPayload, authHeader: string) {
-  requireOpenAI(payload, '/v1/chat/completions. Use claude-* models via /v1/messages')
-  const url = `${UPSTREAM_BASE}/v1/chat/completions`
-  const body = sanitizeOpenAI(payload)
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: openaiHeaders(authHeader),
-    body: JSON.stringify(body),
-  })
-  if (res.status === 477) return rejectFreeGoogleApi() ?? res
-  return res
-}
-
-export async function forwardResponses(payload: ModelPayload, authHeader: string) {
-  requireResponses(payload, '/v1/responses. Use claude-* models via /v1/messages')
-  const url = `${UPSTREAM_BASE}/v1/responses`
-  const body = sanitizeResponses(payload)
-  const headers = isGrokModel(payload.model) ? grokHeaders(authHeader) : openaiHeaders(authHeader)
-  const res = await fetch(url, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body),
-  })
-  if (res.status === 477) return rejectFreeGoogleApi() ?? res
-  return res
-}
-
-export async function forwardGoogle(model: string, method: string, search: string, body: string, authHeader: string) {
-  if (!isGeminiModel(model)) throw new UnsupportedModelError(model, `the Google route`)
-  const url = `${UPSTREAM_BASE}${googlePath(model, method)}${search}`
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: googleHeaders(authHeader),
-    body,
-  })
-  if (res.status === 477) return rejectFreeGoogleApi() ?? res
-  return res
-}
-
-export async function forwardAnthropic(payload: ModelPayload, authHeader: string) {
-  requireAnthropic(payload, '/v1/messages. It should use /v1/chat/completions')
-  const url = `${UPSTREAM_BASE}/v1/messages`
-  const body = sanitizeAnthropic(payload)
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: anthropicHeaders(authHeader),
-    body: JSON.stringify(body),
-  })
-  if (res.status === 477) return rejectFreeGoogleApi() ?? res
-  return res
-}
-
-// ─── Balance ─────────────────────────────────────────────────────────────────
-/** Raw Grazie /auth/test response — license info and remaining balance. */
-export async function fetchAuthTest(authHeader: string): Promise<Response> {
-  return fetch(`${GRAZIE_AUTH_BASE}/auth/test`, {
-    headers: { Authorization: authHeader },
-    signal: AbortSignal.timeout(BALANCE_TIMEOUT_MS),
-  })
-}
-
-// ─── Model Health Check ─────────────────────────────────────────────────────
-const TEST_TIMEOUT_MS = 30_000
 
 // One dispatch for the family decision, one table deriving everything else —
 // url, headers and body shape for a family live side by side. A minimal
@@ -358,20 +388,6 @@ function testFamily(modelId: string): ModelFamily {
   return isAnthropicModel(modelId) ? 'anthropic' : isGeminiModel(modelId) ? 'gemini' : 'openai'
 }
 
-export type ModelTestResult = {
-  id: string
-  ok: boolean
-  status: number
-  latencyMs: number
-  error?: string
-}
-
-export async function probeAllModels(authHeader: string) {
-  const started = Date.now()
-  const results = await Promise.all(KNOWN_GRAZIE_MODELS.map((m) => probeModel(m, authHeader)))
-  return { totalMs: Date.now() - started, results }
-}
-
 async function probeModel(modelId: string, authHeader: string): Promise<ModelTestResult> {
   const started = Date.now()
   try {
@@ -398,18 +414,4 @@ async function probeModel(modelId: string, authHeader: string): Promise<ModelTes
   } catch (e) {
     return { id: modelId, ok: false, status: 0, latencyMs: Date.now() - started, error: extractErrorMessage(e) }
   }
-}
-
-// ─── Error Helpers ──────────────────────────────────────────────────────────
-export function extractErrorMessage(e: unknown): string {
-  const err = e as Error & { cause?: Error & { code?: string; cause?: Error } }
-  const parts: string[] = [err?.message ?? String(e)]
-  const cause = err?.cause
-  if (cause) {
-    parts.push(cause.message ?? String(cause))
-    if (cause.code) parts.push(`code=${cause.code}`)
-    const inner = cause.cause
-    if (inner) parts.push(inner.message ?? String(inner))
-  }
-  return parts.filter(Boolean).join(' — ')
 }
