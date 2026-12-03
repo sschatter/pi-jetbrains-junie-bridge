@@ -20,13 +20,7 @@ export const GOOGLE_ROUTES_PREFIX = '/google/v1beta'
 export async function startServer() {
   async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
     if (req.method === 'OPTIONS') {
-      res.writeHead(204, {
-        'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-        'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-API-Key, anthropic-version',
-        'Access-Control-Max-Age': '86400',
-      })
-      res.end()
+      handleCors(res)
       return
     }
 
@@ -68,6 +62,16 @@ export async function startServer() {
   })
 
   return { server, port: boundPort }
+}
+
+function handleCors(res: ServerResponse) {
+  res.writeHead(204, {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-API-Key, anthropic-version',
+    'Access-Control-Max-Age': '86400',
+  })
+  res.end()
 }
 
 async function handleResponses(req: IncomingMessage, res: ServerResponse) {
@@ -290,18 +294,20 @@ function getAuthHeader(req: IncomingMessage) {
 }
 
 async function pipeSSE(upstreamRes: Response, res: ServerResponse): Promise<void> {
+  const reader = upstreamRes.body?.getReader() as ReadableStreamDefaultReader<Uint8Array> | undefined
+  if (!reader) {
+    // No body (e.g. upstream 204) — mirror the status instead of streaming nothing.
+    res.writeHead(upstreamRes.status)
+    res.end()
+    return
+  }
+
   res.writeHead(200, {
     'Content-Type': 'text/event-stream',
     'Cache-Control': 'no-cache',
     Connection: 'keep-alive',
     'Access-Control-Allow-Origin': '*',
   })
-
-  const reader = upstreamRes.body?.getReader() as ReadableStreamDefaultReader<Uint8Array> | undefined
-  if (!reader) {
-    res.end()
-    return
-  }
 
   const decoder = new TextDecoder()
   try {
@@ -311,7 +317,8 @@ async function pipeSSE(upstreamRes: Response, res: ServerResponse): Promise<void
       res.write(decoder.decode(value, { stream: true }))
     }
   } catch {
-    // stream closed
+    // upstream stream died mid-read — nothing to salvage, just close cleanly.
+    // (Deliberately untested: reachable only by killing a real stream.)
   }
   res.end()
 }

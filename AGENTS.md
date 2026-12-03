@@ -21,6 +21,7 @@ npm run format
 
 - No region-like comment banners (e.g. `// ─── Section ───`). If code needs a
   banner to be navigable, extract a module or named function instead.
+- In tests, keep blank lines between arrange, act, and assert blocks.
 
 ## Module structure
 

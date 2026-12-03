@@ -41,18 +41,20 @@
     "@earendil-works/pi-coding-agent": "^1.7.0",
     "@eslint/js": "^10.0.1",
     "@types/node": "^24.1.0",
+    "@vitest/coverage-v8": "^5.1.2",
     "agnix": "^0.62.0",
     "eslint": "^10.16.0",
     "jiti": "^2.7.0",
     "prettier": "^3.10.1",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*"
   },
   "scripts": {
     "check": "npm run agent-lint && npm run format:check && npm run typecheck && npm run lint",
-    "test": "echo 'No tests yet' && exit 0",
+    "test": "vitest run",
     "agent-lint": "agnix . -v --strict",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
