@@ -27,15 +27,49 @@
   },
   "homepage": "https://github.com/sschatter/pi-jetbrains-junie-bridge#readme",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.21"
   },
   "files": [
     "index.ts",
     "lib/",
+    "src/",
     "docs/",
     "README.md"
   ],
   "devDependencies": {
+    "@earendil-works/pi-ai": "^1.7.0",
+    "@earendil-works/pi-coding-agent": "^1.7.0",
+    "@eslint/js": "^10.0.1",
+    "@fast-check/vitest": "^0.6.1",
+    "@types/node": "^24.1.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "agnix": "^0.62.0",
+    "eslint": "^10.16.0",
+    "jiti": "^2.7.0",
+    "msw": "^3.0.8",
+    "prettier": "^3.10.1",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
+  },
+  "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*"
+  },
+  "scripts": {
+    "check": "npm run agent-lint && npm run format:check && npm run typecheck && npm run lint",
+    "test": "vitest run",
+    "test:unit": "vitest run src",
+    "test:unit:coverage": "vitest run src --coverage",
+    "test:integration": "vitest run test/integration.test.ts",
+    "test:watch": "vitest",
+    "agent-lint": "agnix . -v --strict",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "format:check": "prettier --check .",
+    "format": "prettier --write .",
+    "release": "read -p 'Release a new version? [y/N] ' ok && [ \"$ok\" = \"y\" ] && npm version patch && git push --follow-tags"
+  },
+  "dependencies": {
+    "globals": "^17.14.0",
+    "typescript-eslint": "^8.74.0"
   }
 }

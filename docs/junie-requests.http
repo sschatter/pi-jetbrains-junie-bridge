@@ -1,0 +1,37 @@
+@base=https://ingrazzio-cloud-prod.labs.jb.gg
+
+# basic http requests that the extension uses
+
+### Get AI Quota
+
+GET {{base}}/auth/test
+Authorization: Bearer {{$auth.token("jetbrains")}}
+X-Accept-EAP-License: false
+
+### Get JB User Info
+
+GET https://oauth.account.jetbrains.com/userinfo
+Authorization: Bearer {{$auth.token("jetbrains")}}
+
+### Prompt OpenAI
+
+POST {{base}}/v1/responses
+Authorization: Bearer {{$auth.token("jetbrains")}}
+X-LLM-Model: openai
+X-Keep-Path: true
+X-Accept-EAP-License: false
+Grazie-Agent: {"name":"junie:cli","version":"26.11.4"}
+Content-Type: application/json
+
+{
+  "model": "gpt-5.5",
+  "input": [
+    {
+      "role": "user",
+      "content": "hi"
+    }
+  ],
+  "max_output_tokens": 16
+}
+
+###

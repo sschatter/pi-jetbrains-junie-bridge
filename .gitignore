@@ -3,3 +3,5 @@ node_modules/
 *.local
 .idea/
 .DS_Store
+/coverage/
+/.vitest/json/output.json
