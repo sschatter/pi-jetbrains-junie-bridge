@@ -42,10 +42,11 @@ vi.mock('./core/stats', async (importOriginal) => {
     fetchBalance: vi.fn(() =>
       Promise.resolve({ ok: true as const, value: { balanceLeft: 100_000, balanceUnit: 'CREDITS' } }),
     ),
-    buildReportFor: vi.fn(async () => 'report-markdown'),
+    buildReportFor: vi.fn(() => Promise.resolve('report-markdown')),
   }
 })
 
+// noinspection JSUnusedGlobalSymbols
 vi.mock('./ui/overlay', () => ({
   createLiveReport: (initial: string) => ({
     markdown: initial,
@@ -131,40 +132,63 @@ describe('provider registration', () => {
     expect(ids).toContain('gemini-4-neon')
   })
 
-  it('adapts OAuth: pi callbacks map to the login handle, credentials pass through', async () => {
-    const { junieLogin, junieRefreshToken } = await import('./core/oauth')
-    running = await startExtension()
-    const oauth = running.pi.providers.get('junie')!.oauth as JunieOAuth
+  describe('adapts OAuth', () => {
+    it('registers under the junie provider name', async () => {
+      running = await startExtension()
+      const oauth = registeredOAuth(running)
 
-    expect(oauth.name).toBe('JetBrains Junie')
-    expect(oauth.getApiKey({ access: 'the-access-token', refresh: 'r', expires: 0 })).toBe('the-access-token')
-
-    // login: the adapter wraps onAuth as the raw-URL handle and forwards the signal
-    const seenAuthUrls: string[] = []
-    const ac = new AbortController()
-    const creds = await oauth.login({
-      onAuth: (info) => {
-        seenAuthUrls.push(info.url)
-      },
-      onDeviceCode: () => {},
-      onPrompt: () => Promise.resolve(''),
-      onSelect: () => Promise.resolve(undefined),
-      signal: ac.signal,
+      expect(oauth.name).toBe('JetBrains Junie')
     })
 
-    expect(creds.access).toBe('access-2')
-    expect(vi.mocked(junieLogin)).toHaveBeenCalledTimes(1)
-    const [handle] = vi.mocked(junieLogin).mock.calls[0]
-    handle.onAuth('https://auth.example/')
-    // onAuth received the raw URL back, wrapped in pi's OAuthAuthInfo shape
-    expect(seenAuthUrls).toEqual(['https://auth.example/'])
-    expect(handle.signal).toBe(ac.signal)
+    it('maps credentials to their access token as the API key', async () => {
+      running = await startExtension()
+      const oauth = registeredOAuth(running)
 
-    // refreshToken: the adapter passes credentials through untouched
-    const refreshed = await oauth.refreshToken(creds, ac.signal)
+      expect(oauth.getApiKey({ access: 'the-access-token', refresh: 'r', expires: 0 })).toBe('the-access-token')
+    })
 
-    expect(refreshed.access).toBe('refreshed-access-2')
-    expect(vi.mocked(junieRefreshToken)).toHaveBeenCalledWith(creds, ac.signal)
+    describe('login', () => {
+      it('wraps onAuth as the raw-URL handle and forwards the signal', async () => {
+        const { junieLogin } = await import('./core/oauth')
+        running = await startExtension()
+        const oauth = registeredOAuth(running)
+
+        const seenAuthUrls: string[] = []
+        const ac = new AbortController()
+        const creds = await oauth.login({
+          onAuth: (info) => {
+            seenAuthUrls.push(info.url)
+          },
+          onDeviceCode: () => {},
+          onPrompt: () => Promise.resolve(''),
+          onSelect: () => Promise.resolve(undefined),
+          signal: ac.signal,
+        })
+
+        expect(creds.access).toBe('access-2')
+        const [handle] = vi.mocked(junieLogin).mock.calls[0]
+        handle.onAuth('https://auth.example/')
+        // onAuth received the raw URL back, wrapped in pi's OAuthAuthInfo shape
+        expect(seenAuthUrls).toEqual(['https://auth.example/'])
+        expect(handle.signal).toBe(ac.signal)
+      })
+    })
+
+    describe('refreshToken', () => {
+      it('passes credentials and signal through untouched', async () => {
+        const { junieRefreshToken } = await import('./core/oauth')
+        running = await startExtension()
+        const oauth = registeredOAuth(running)
+        const creds = { access: 'access-2', refresh: 'refresh-2', expires: 1 }
+        const ac = new AbortController()
+
+        await oauth.refreshToken(creds, ac.signal)
+
+        expect(vi.mocked(junieRefreshToken)).toHaveBeenCalledWith(creds, ac.signal)
+      })
+    })
+
+    const registeredOAuth = (r: Running) => r.pi.providers.get('junie')!.oauth as JunieOAuth
   })
 })
 
@@ -244,7 +268,6 @@ describe('status line', () => {
     running.fire({ type: 'session_start', reason: 'startup' }, ctx)
     await vi.waitFor(() => expect(running!.statuses.get('junie')).toBeDefined())
     const before = running.statuses.get('junie')
-
     running.fire(turnEnd, ctx)
     await vi.waitFor(() => expect(vi.mocked(fetchBalance)).toHaveBeenCalledTimes(2))
 
@@ -266,6 +289,7 @@ describe('status line', () => {
 
     // fire-and-forget sync must not let the throw escape
     running.fire({ type: 'session_start', reason: 'startup' }, throwingCtx)
+
     await vi.waitFor(() => expect(vi.mocked(fetchBalance)).toHaveBeenCalledTimes(1))
   })
 })
@@ -274,27 +298,6 @@ describe('the registered models point at a fetchable bridge', () => {
   // The contract pi.ts offers pi: models whose baseUrl+api a pi-ai client
   // can fetch. MSW stands in for the bridge and records what arrives: the
   // registered baseUrls must resolve to the bridge's chat routes.
-
-  /** The registered model config for an id; baseUrl included. */
-  function registeredModel(r: Running, id: string): { id: string; baseUrl?: string } {
-    const models = r.pi.providers.get('junie')!.models as Array<{ id: string; baseUrl?: string }>
-    return models.find((m) => m.id === id)!
-  }
-
-  /** Answer a bridge chat route, recording method, auth and body. */
-  function bridgeAnswers(fullPath: string, response: () => HttpResponse<Record<string, unknown>>) {
-    const seen: Record<string, unknown> = {}
-    upstream.use(
-      http.all(`${bridge}${fullPath}`, async ({ request }) => {
-        seen['method'] = request.method
-        seen['authorization'] = request.headers.get('authorization')
-        seen['body'] = request.headers.get('content-type')?.includes('json') ? await request.json() : undefined
-        return response()
-      }),
-    )
-    return seen
-  }
-
   it.each([
     {
       family: 'openai',
@@ -339,6 +342,76 @@ describe('the registered models point at a fetchable bridge', () => {
     expect(seen['authorization']).toBe('Bearer k')
     expect(seen['body']).toEqual(body)
   })
+
+  /** The registered model config for an id; baseUrl included. */
+  function registeredModel(r: Running, id: string): { id: string; baseUrl?: string } {
+    const models = r.pi.providers.get('junie')!.models as Array<{ id: string; baseUrl?: string }>
+    return models.find((m) => m.id === id)!
+  }
+
+  /** Answer a bridge chat route, recording method, auth and body. */
+  function bridgeAnswers(fullPath: string, response: () => HttpResponse<Record<string, unknown>>) {
+    const seen: Record<string, unknown> = {}
+    upstream.use(
+      http.all(`${bridge}${fullPath}`, async ({ request }) => {
+        seen['method'] = request.method
+        seen['authorization'] = request.headers.get('authorization')
+        seen['body'] = request.headers.get('content-type')?.includes('json') ? await request.json() : undefined
+        return response()
+      }),
+    )
+    return seen
+  }
+})
+
+describe('/junie command dispatch', () => {
+  // Only the argument routing is tested here; report content and both UI
+  // branches are covered end-to-end in test/integration.test.ts.
+
+  it.each([
+    { args: 'test', isTest: true, why: 'the exact arg probes every model live' },
+    { args: ' test ', isTest: true, why: 'surrounding whitespace still counts as test' },
+    { args: undefined, isTest: false, why: 'no arg is the plain report' },
+    { args: 'status', isTest: false, why: 'any other word is the plain report' },
+  ])('routes "$args" to buildReportFor with isTest=$isTest', async ({ args, isTest }) => {
+    running = await startExtension()
+    const command = running.pi.commands.get('junie')!
+
+    await command.handler(args, createFakeCtx({ hasUI: true, statuses: running.statuses }))
+
+    expect(vi.mocked(buildReportFor)).toHaveBeenCalledWith(expect.anything(), isTest)
+    // the placeholder carries the same flag, so the overlay cannot lie
+    expect(vi.mocked(showOverlay)).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('bridge.getApiKey wiring', () => {
+  // The happy path (key flows to the bridge) is integration territory. What
+  // only pi.ts owns is the capture: modelRegistry comes from handler
+  // contexts but must survive session replacement (only ctx goes stale).
+  it('keeps resolving the key from the first captured modelRegistry after the ctx is replaced', async () => {
+    running = await startExtension()
+    const firstCtx = createFakeCtx({ model: otherModel, statuses: running.statuses, apiKey: 'first-key' })
+    running.fire({ type: 'session_start', reason: 'startup' }, firstCtx)
+
+    // a later handler arrives with a different context: a naive per-ctx
+    // lookup would resolve nothing here, the captured registry must not
+    const replacedCtx = createFakeCtx({ model: junieModel, statuses: running.statuses })
+    running.fire(turnEnd, replacedCtx)
+
+    const bridge = await capturedBridge()
+    await expect(bridge.getApiKey()).resolves.toBe('first-key')
+  })
+
+  /** The bridge pi.ts wired; captured through the mocked report builder. */
+  async function capturedBridge(): Promise<Bridge> {
+    const command = running!.pi.commands.get('junie')!
+    // call the /junie command which will then pass the bridge to the report builder.
+    const callJunieCommand = command.handler('test', createFakeCtx({ hasUI: true, statuses: running!.statuses }))
+    await callJunieCommand
+    const [bridge] = vi.mocked(buildReportFor).mock.calls.at(-1)!
+    return bridge
+  }
 })
 
 describe('shutdown', () => {

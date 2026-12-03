@@ -8,7 +8,7 @@ A [Pi](https://pi.dev/) extension that lets you use [JetBrains Junie](https://ju
 pi install npm:pi-jetbrains-junie-bridge
 ```
 
-Then inside `pi` run the `/login` command.  Select `Use a subscription` and then `JetBrains Junie` to authenticate.
+Then inside `pi` run the `/login` command. Select `Use a subscription` and then `JetBrains Junie` to authenticate.
 
 Once authenticated, run `/model` to select a model provided by the junie bridge.
 
@@ -32,6 +32,7 @@ Anthropic (Claude), OpenAI, xAI (Grok) and Google (Gemini) models are supported.
 The list below is mostly in sync with the models Junie itself offers, as published at <https://llm24.net/llm/junie.txt>.
 
 **Anthropic:**
+
 - `claude-sonnet-5`
 - `claude-sonnet-5-5`
 - `claude-haiku-5-5`
@@ -41,6 +42,7 @@ The list below is mostly in sync with the models Junie itself offers, as publish
 - `claude-fable-5-2`
 
 **OpenAI:**
+
 - `openai-gpt-5-6-luna`
 - `openai-gpt-5-6-terra`
 - `openai-gpt-5-6-sol`
@@ -51,10 +53,12 @@ The list below is mostly in sync with the models Junie itself offers, as publish
 - `openai-gpt-6-1-terra`
 
 **xAI:**
+
 - `grok-4-6`
 - `grok-4-7`
 
 **Google:**
+
 - `gemini-3.7-flash`
 - `gemini-3.8-flash`
 - `gemini-4-argon`
@@ -63,6 +67,7 @@ The list below is mostly in sync with the models Junie itself offers, as publish
 - `gemini-4-neon`
 
 Missing models:
+
 - **`junie-lite`**: the free tier is no longer reachable with a subscription OAuth token: it uses gpt6-luna internally, but calling it still consumes paid tokens.
 - **`deepseek-v4-flash`**: not implemented yet. JetBrains routes DeepSeek through a different backend (AliCloud), and every path/header combination tried so far is rejected by the Grazie gateway for subscription OAuth tokens.
 - **`kimi-k2.5`, `muse-spark-1.x`**: listed on llm24.net but gated to internal/EAP licences; every route tried answers 400/404.
@@ -86,7 +91,6 @@ You can verify the active proxy with the `/junie` command inside Pi.
 
 - Node.js 22+
 - A [JetBrains Junie subscription](https://junie.jetbrains.com/)
-
 
 ## How It Works
 
