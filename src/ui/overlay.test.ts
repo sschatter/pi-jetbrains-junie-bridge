@@ -5,7 +5,7 @@
  */
 import { describe, expect, it, vi } from 'vitest'
 import type { Theme } from '@earendil-works/pi-coding-agent'
-import { createOverlayCapturingCtx } from '../../test/fake-pi'
+import { createOverlayCapturingCtx } from '../../test/helpers/fake-pi'
 import { createLiveReport, showOverlay } from './overlay'
 
 /** A marker theme: styling shows as {color}...{/color}, readable in snapshots. */

@@ -29,13 +29,6 @@
   "engines": {
     "node": ">=22.21"
   },
-  "files": [
-    "index.ts",
-    "lib/",
-    "src/",
-    "docs/",
-    "README.md"
-  ],
   "devDependencies": {
     "@earendil-works/pi-ai": "^1.7.0",
     "@earendil-works/pi-coding-agent": "^1.7.0",
