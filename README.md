@@ -1,6 +1,6 @@
 # pi-jetbrains-junie-bridge
 
-A [Pi](https://pi.dev/) extension that lets you use [JetBrains Junie](https://junie.jetbrains.com/) as the AI backend for the Pi coding agent — using your existing Junie subscription.
+A [Pi](https://pi.dev/) extension that lets you use [JetBrains Junie](https://junie.jetbrains.com/) as the AI backend for the Pi coding agent, using your existing Junie subscription.
 
 ## Install
 
@@ -14,12 +14,12 @@ Once authenticated, run `/model` to select a model provided by the junie bridge.
 
 ## Features
 
-- **OAuth login** — browser-based JetBrains authentication with automatic token refresh
-- **Balance tracking** — session cost and remaining balance shown in Pi's status line (see footer) while a Junie model is selected
+- **OAuth login**: browser-based JetBrains authentication with automatic token refresh
+- **Balance tracking**: session cost and remaining balance shown in Pi's status line (see footer) while a Junie model is selected
   ![Screnshot showcasing balance tracking](./docs/balance_tracking.png)
-- **`/junie` command** — check proxy status, balance, and available models from within Pi; `/junie test` probes every model with a minimal live prompt (costs a few credits)
+- **`/junie` command**: check proxy status, balance, and available models from within Pi; `/junie test` probes every model with a minimal live prompt (costs a few credits)
   ![Screnshot showcasing the `junie` command](./docs/junie_command.png)
-- **Automatic context compaction** — when a conversation outgrows the model's context
+- **Automatic context compaction**: when a conversation outgrows the model's context
   window, Pi compacts it and retries instead of failing. This works out of the box for
   all four model families: the bridge passes the backend's original overflow error
   through unchanged, so Pi's built-in detection recognises it (verified live against
@@ -63,9 +63,9 @@ The list below is mostly in sync with the models Junie itself offers, as publish
 - `gemini-4-neon`
 
 Missing models:
-- **`junie-lite`** — the free tier is no longer reachable with a subscription OAuth token: it uses gpt6-luna internally, but calling it still consumes paid tokens.
-- **`deepseek-v4-flash`** — not implemented yet. JetBrains routes DeepSeek through a different backend (AliCloud), and every path/header combination tried so far is rejected by the Grazie gateway for subscription OAuth tokens.
-- **`kimi-k2.5`, `muse-spark-1.x`** — listed on llm24.net but gated to internal/EAP licences; every route tried answers 400/404.
+- **`junie-lite`**: the free tier is no longer reachable with a subscription OAuth token: it uses gpt6-luna internally, but calling it still consumes paid tokens.
+- **`deepseek-v4-flash`**: not implemented yet. JetBrains routes DeepSeek through a different backend (AliCloud), and every path/header combination tried so far is rejected by the Grazie gateway for subscription OAuth tokens.
+- **`kimi-k2.5`, `muse-spark-1.x`**: listed on llm24.net but gated to internal/EAP licences; every route tried answers 400/404.
 - older versions of models, such as `claude-sonnet-4.6` deliberately left out. If you need them, pin an older version of the bridge.
 
 ## Proxy Support
@@ -108,21 +108,21 @@ The extension starts a local proxy server that translates between Pi and JetBrai
 ### Code layout
 
 ```
-index.ts               entry point — re-exports src/pi.ts
+index.ts               entry point: re-exports src/pi.ts
 src/
   pi.ts                plugin wiring: provider registration, OAuth adapter,
                        status line, event handlers, /junie command
   core/
-    server.ts          the proxy's HTTP surface — routing, auth guard, JSON/SSE
+    server.ts          the proxy's HTTP surface: routing, auth guard, JSON/SSE
                        piping, error rendering; no Grazie knowledge
-    grazie-api.ts      the Junie/Grazie client — model-ID mapping, per-family
+    grazie-api.ts      the Junie/Grazie client: model-ID mapping, per-family
                        headers, payload sanitization, chat forwarding, balance
                        lookup and model probes (no HTTP-server imports)
     models.ts          Grazie model catalogue and per-family routing rules
                        (pi's types only, to describe the model config)
     oauth.ts           JetBrains PKCE login + token refresh; pi.ts adapts
                        LoginHandle/Credentials to pi's OAuth API
-    stats.ts           bridge statistics — balance, model list, health checks,
+    stats.ts           bridge statistics: balance, model list, health checks,
                        report text; takes a Bridge handle (port + API-key
                        resolver)
   ui/
@@ -133,7 +133,7 @@ src/
 The `core/` modules have no runtime dependency on pi: they talk to plain Node
 HTTP and take their environment (port, credentials, callbacks) as explicit
 parameters. At most they borrow pi's types to describe what they produce
-(`models.ts` returns pi's `ProviderModelConfig[]`) — types vanish at runtime,
+(`models.ts` returns pi's `ProviderModelConfig[]`); types vanish at runtime,
 so the modules still load and test standalone. `pi.ts` is the only file that
 touches pi's extension API and translates between the two.
 

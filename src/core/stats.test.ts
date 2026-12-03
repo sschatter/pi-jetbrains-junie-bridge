@@ -61,7 +61,7 @@ describe('fetchBalance', () => {
   })
 
   it('reports no response when the bridge is unreachable', async () => {
-    // port with nothing listening — the connection itself fails, which
+    // port with nothing listening: the connection itself fails, which
     // must surface as an error result, not a crash
     const deadBridge: Bridge = { port: 1, getApiKey: () => Promise.resolve('test-key') }
 
@@ -92,12 +92,12 @@ describe('buildPlaceholderReport', () => {
   ])('snapshot for the $name report', ({ isTest }) => {
     const report = buildPlaceholderReport(bridge, isTest)
 
-    // scrub the version out — it changes with every release
+    // scrub the version out; it changes with every release
     expect(scrubReport(report)).toMatchSnapshot()
   })
 })
 
-describe('buildReportFor — the final report', () => {
+describe('buildReportFor: the final report', () => {
   const modelsEndpoint = `http://localhost:${PORT}/v1/models`
   const testEndpoint = `http://localhost:${PORT}/junie/test`
 
@@ -122,7 +122,7 @@ describe('buildReportFor — the final report', () => {
   })
 
   it('builds the test report: health section and the probe cost', async () => {
-    // the balance drops across the probes — the cost line makes that visible.
+    // the balance drops across the probes; the cost line makes that visible.
     // First fetchBalance call (before the probes) sees the higher value.
     let calls = 0
     server.use(
@@ -182,7 +182,7 @@ describe('buildReportFor when the models list fails', () => {
       http.get(balanceEndpoint, () =>
         HttpResponse.json({ balanceLeft: 100_000, balanceUnit: 'CREDITS', licenseType: 'AIP' }),
       ),
-      // non-OK models response — the section must disappear, not crash the report
+      // non-OK models response: the section must disappear, not crash the report
       http.get(`http://localhost:${PORT}/v1/models`, () => new HttpResponse(null, { status: 500 })),
     )
 

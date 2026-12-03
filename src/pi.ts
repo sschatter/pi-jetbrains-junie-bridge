@@ -23,7 +23,7 @@ export default async function (pi: ExtensionAPI) {
     getApiKey: (cred: { access: string }) => cred.access,
   }
 
-  // Every model family carries its own api + baseUrl — the routes they speak
+  // Every model family carries its own api + baseUrl; the routes they speak
   // are too different for a meaningful provider-level default.
   pi.registerProvider('junie', {
     name: 'JetBrains Junie',
@@ -37,7 +37,7 @@ export default async function (pi: ExtensionAPI) {
     ],
   })
 
-  // modelRegistry only lives on handler contexts, not on pi itself — capture
+  // modelRegistry only lives on handler contexts, not on pi itself: capture
   // the first one seen; it survives session replacement (only ctx goes stale).
   let modelRegistry: ExtensionContext['modelRegistry'] | undefined
   const bridge: Bridge = {
@@ -61,7 +61,7 @@ export default async function (pi: ExtensionAPI) {
     statusToken = token
 
     if (!isJunieModel(model)) {
-      ctx.ui.setStatus('junie', undefined) // sticky — leaving Junie must clear it
+      ctx.ui.setStatus('junie', undefined) // sticky: leaving Junie must clear it
       return
     }
 
@@ -74,7 +74,7 @@ export default async function (pi: ExtensionAPI) {
       ctx.ui.setStatus('junie', `Junie: ${money(snap.value.balanceLeft)} left · −${money(used)} this session`)
     } catch {
       // ctx is stale after session replacement/reload while the fetch was
-      // in flight — the new instance owns the status line now, drop it.
+      // in flight; the new instance owns the status line now, drop it.
     }
   }
 
@@ -85,7 +85,7 @@ export default async function (pi: ExtensionAPI) {
     void syncStatus(ctx)
   })
 
-  // Fires for /model, the model picker and restore — the only signal for
+  // Fires for /model, the model picker and restore: the only signal for
   // switching to or away from Junie.
   pi.on('model_select', (event, ctx) => {
     void syncStatus(ctx, event.model)

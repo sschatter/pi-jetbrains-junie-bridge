@@ -33,7 +33,7 @@ export async function startServer() {
     } else if (req.method === 'POST' && path.startsWith(GOOGLE_ROUTES_PREFIX)) {
       await handleGoogle(req, res, url)
     } else if (req.method === 'GET' && path === `/v1/models`) {
-      // OpenAI-style discovery route — pi-ai's OpenAI clients and the /junie
+      // OpenAI-style discovery route: pi-ai's OpenAI clients and the /junie
       // report both fetch {baseUrl}/models.
       handleModels(req, res)
     } else if (req.method === 'GET' && path === '/junie/balance') {
@@ -97,7 +97,7 @@ async function handleMessages(req: IncomingMessage, res: ServerResponse) {
  * Google route. pi-ai's @google/genai client posts to
  * /google/v1beta/models/<model>:<method> (method being generateContent or
  * streamGenerateContent, the latter with ?alt=sse); this rewrites it onto the
- * Grazie Vertex path. Request and response bodies pass through untouched —
+ * Grazie Vertex path. Request and response bodies pass through untouched --
  * the Grazie backend speaks the same generateContent schema.
  */
 async function handleGoogle(req: IncomingMessage, res: ServerResponse, url: URL) {
@@ -140,7 +140,7 @@ async function handleBalance(req: IncomingMessage, res: ServerResponse) {
     const test = await fetchAuthTest(auth)
 
     if (!test.ok) {
-      // Pass the upstream detail through — "no active licence" and "token
+      // Pass the upstream detail through: "no active licence" and "token
       // expired" are very different problems for the user.
       const body = (await test.text().catch(() => '')).trim()
       let detail = body.slice(0, 200)
@@ -148,7 +148,7 @@ async function handleBalance(req: IncomingMessage, res: ServerResponse) {
         const errorResult = JSON.parse(body) as { message: string }
         detail = errorResult?.message ?? detail
       } catch {
-        /* not JSON — use the raw body */
+        /* not JSON: use the raw body */
       }
       sendJson(res, test.status, {
         error: {
@@ -290,7 +290,7 @@ function getAuthHeader(req: IncomingMessage) {
 async function pipeSSE(upstreamRes: Response, res: ServerResponse): Promise<void> {
   const reader = upstreamRes.body?.getReader() as ReadableStreamDefaultReader<Uint8Array> | undefined
   if (!reader) {
-    // No body (e.g. upstream 204) — mirror the status instead of streaming nothing.
+    // No body (e.g. upstream 204): mirror the status instead of streaming nothing.
     res.writeHead(upstreamRes.status)
     res.end()
     return
@@ -311,7 +311,7 @@ async function pipeSSE(upstreamRes: Response, res: ServerResponse): Promise<void
       res.write(decoder.decode(value, { stream: true }))
     }
   } catch {
-    // upstream stream died mid-read — nothing to salvage, just close cleanly.
+    // upstream stream died mid-read; nothing to salvage, just close cleanly.
     // (Deliberately untested: reachable only by killing a real stream.)
   }
   res.end()

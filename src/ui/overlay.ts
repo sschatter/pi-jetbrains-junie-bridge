@@ -4,11 +4,11 @@ import type { ExtensionCommandContext, Theme, ThemeColor } from '@earendil-works
 export type LiveReport = {
   readonly markdown: string
   set(next: string): void
-  /** Bound by the overlay, cleared on close — late responses then no-op. */
+  /** Bound by the overlay, cleared on close; late responses then no-op. */
   bind(render: (() => void) | undefined): void
 }
 
-/** Live report state — replaced in place so the overlay need not await it. */
+/** Live report state, replaced in place so the overlay need not await it. */
 export function createLiveReport(initial: string): LiveReport {
   let markdown = initial
   let requestRender: (() => void) | undefined
@@ -21,7 +21,7 @@ export function createLiveReport(initial: string): LiveReport {
       markdown = next
       requestRender?.()
     },
-    /** Bound by the overlay, cleared on close — late responses then no-op. */
+    /** Bound by the overlay, cleared on close; late responses then no-op. */
     bind(render: (() => void) | undefined) {
       requestRender = render
     },
@@ -31,12 +31,12 @@ export function createLiveReport(initial: string): LiveReport {
 /** Show a report in a dismissible overlay, outside the conversation. */
 export async function showOverlay(ctx: ExtensionCommandContext, report: LiveReport): Promise<void> {
   // Rendered by hand rather than with pi-tui's Markdown component: this is
-  // content-aware — money amounts, `code` and labels get distinct colours —
+  // content-aware: money amounts, `code` and labels get distinct colours;
   // and the report scrolls itself (Markdown does not clip or scroll).
   await ctx.ui.custom((tui, theme, keybindings, done) => {
     report.bind(() => tui.requestRender())
 
-    // The TUI does not clip a component to the terminal — anything too tall
+    // The TUI does not clip a component to the terminal; anything too tall
     // just pushes the conversation off-screen. So the report scrolls itself.
     let offset = 0
 
@@ -79,7 +79,7 @@ export async function showOverlay(ctx: ExtensionCommandContext, report: LiveRepo
   report.bind(undefined)
 }
 
-/** A run of text with one style — styling is applied after wrapping, so that
+/** A run of text with one style; styling is applied after wrapping, so that
  *  the ANSI escapes never confuse the width arithmetic. */
 type Span = { text: string; color?: ThemeColor; bold?: boolean; italic?: boolean }
 
@@ -120,7 +120,7 @@ function wrapSpans(spans: Span[], width: number, indent: string, theme: Theme): 
   return lines.length > 0 ? lines : ['']
 }
 
-/** Word-by-word colours: money green, `code` bold — so "−$2.14" survives
+/** Word-by-word colours: money green, `code` bold; so "−$2.14" survives
  *  wrapping intact and content decisions stay in the report text. */
 function valueSpans(text: string, color: ThemeColor): Span[] {
   return text
@@ -170,6 +170,6 @@ function renderReportLine(raw: string, width: number, theme: Theme): string[] {
     )
   }
 
-  // Plain body text (the model list) — full contrast, it is meant to be read
+  // Plain body text (the model list): full contrast, it is meant to be read
   return wrapSpans(valueSpans(plain, 'text'), available, indent, theme)
 }

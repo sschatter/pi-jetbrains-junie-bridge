@@ -13,7 +13,7 @@ import { GOOGLE_ROUTES_PREFIX } from './server'
 // Responses API passthrough (grok- with X-LLM-Model: grok), gemini-* → Google
 // generateContent passthrough (X-LLM-Model: google).
 export const KNOWN_GRAZIE_MODELS: string[] = [
-  // Anthropic — passthrough via ingrazzio-cloud-prod /v1/messages
+  // Anthropic: passthrough via ingrazzio-cloud-prod /v1/messages
   'claude-sonnet-5',
   'claude-sonnet-5-5',
   'claude-haiku-5-5',
@@ -22,7 +22,7 @@ export const KNOWN_GRAZIE_MODELS: string[] = [
   'claude-fable-5-1',
   'claude-fable-5-2',
 
-  // OpenAI — passthrough via ingrazzio-cloud-prod /v1/responses (OpenAI Responses API)
+  // OpenAI: passthrough via ingrazzio-cloud-prod /v1/responses (OpenAI Responses API)
   'openai-gpt-5-6-luna',
   'openai-gpt-5-6-terra',
   'openai-gpt-5-6-sol',
@@ -32,11 +32,11 @@ export const KNOWN_GRAZIE_MODELS: string[] = [
   'openai-gpt-6-1-sol',
   'openai-gpt-6-1-terra',
 
-  // xAI — passthrough via ingrazzio-cloud-prod /v1/responses with X-LLM-Model: grok
+  // xAI: passthrough via ingrazzio-cloud-prod /v1/responses with X-LLM-Model: grok
   'grok-4-6',
   'grok-4-7',
 
-  // Google — passthrough via the Vertex-style generateContent path with
+  // Google: passthrough via the Vertex-style generateContent path with
   // X-LLM-Model: google. Unlike the other families these keep their upstream
   // IDs verbatim (dots included): pi-ai detects Gemini 3 thinking support by
   // matching /gemini-3(\.\d+)?-(pro|flash)/ against the model ID, and a
@@ -138,7 +138,7 @@ const PREFIX_BY_TYPE: Record<string, string> = {
 export function buildProviderModels(type: string, port: number): ProviderModelConfig[] {
   const prefix = PREFIX_BY_TYPE[type]
   // Gemini goes through pi-ai's Google client, which ignores the OpenAI/Claude
-  // compat flags — leave them off rather than sending misleading ones.
+  // compat flags; leave them off rather than sending misleading ones.
   const compat = type === 'claude' ? CLAUDE_COMPAT : type === 'gemini' ? undefined : OPENAI_COMPAT
   return KNOWN_GRAZIE_MODELS.filter((id) => id.startsWith(prefix)).map((id) => {
     return buildProviderModel(id, compat, type, port)

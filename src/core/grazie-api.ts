@@ -1,5 +1,5 @@
 /**
- * The Junie/Grazie client — the only module that talks upstream.
+ * The Junie/Grazie client: the only module that talks upstream.
  * Forwarders throw UnsupportedModelError for wrong-family models.
  */
 
@@ -23,7 +23,7 @@ const OPENAI_MODEL_MAP: Headers = {
   'openai-gpt-6-1-terra': 'gpt-6.1-terra',
 }
 
-// xAI models — same OpenAI Responses API surface, but the Grazie backend needs
+// xAI models: same OpenAI Responses API surface, but the Grazie backend needs
 // X-LLM-Model: grok to route them (see grokHeaders below).
 const GROK_MODEL_MAP: Headers = {
   'grok-4-6': 'grok-4.6',
@@ -90,7 +90,7 @@ export async function forwardAnthropic(payload: ModelPayload, authHeader: string
   })
 }
 
-/** Raw Grazie /auth/test response — license info and remaining balance. */
+/** Raw Grazie /auth/test response: license info and remaining balance. */
 export async function fetchAuthTest(authHeader: string): Promise<Response> {
   return fetch(`${GRAZIE_AUTH_BASE}/auth/test`, {
     headers: { Authorization: authHeader },
@@ -198,7 +198,7 @@ const ANTHROPIC_ALLOWED = new Set([
   'output_config',
 ])
 
-// OpenAI Responses API (/v1/responses) — the only OpenAI surface on the Grazie
+// OpenAI Responses API (/v1/responses): the only OpenAI surface on the Grazie
 // backend that accepts `reasoning.effort` together with function tools. The
 // allow-list mirrors the fields of the upstream CreateResponsePayload schema;
 // anything Pi sends that the backend doesn't understand (e.g. max_output_tokens,
@@ -265,7 +265,7 @@ function requireAnthropic(payload: ModelPayload, endpoint: string): void {
   if (!isAnthropicModel(payload.model)) throw new UnsupportedModelError(payload.model, endpoint)
 }
 
-// One dispatch for the family decision, one table deriving everything else —
+// One dispatch for the family decision, one table deriving everything else --
 // url, headers and body shape for a family live side by side. A minimal
 // prompt per family: just enough to prove the route, the model tag and the
 // licence are alive. Non-streaming: one round-trip each.

@@ -27,7 +27,7 @@ const base = () => `http://localhost:${port}`
 
 const AUTH = { Authorization: 'Bearer token' }
 
-/** The three chat routes and their route-specific conventions — shared by the
+/** The three chat routes and their route-specific conventions, shared by the
  *  chat-route, error-mapping and google describe blocks. */
 const chatRoutes = [
   {
@@ -223,7 +223,7 @@ describe('chat routes', () => {
 
   describe('delivers the stream in multiple chunks, not one blob', () => {
     it.each(chatRoutes)('on $name', async ({ forwarder, sseBody, sseRoute }) => {
-      // Chunk 2 is held back until the test has actually read chunk 1 —
+      // Chunk 2 is held back until the test has actually read chunk 1 --
       // intermediate buffering (Response → pipeSSE → socket → fetch) would
       // otherwise coalesce the two into a single read and the timing
       // assumption would be untestable.

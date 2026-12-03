@@ -1,4 +1,4 @@
-/** JetBrains Junie PKCE flow — pi-agnostic; pi.ts adapts the two port types. */
+/** JetBrains Junie PKCE flow: pi-agnostic; pi.ts adapts the two port types. */
 
 import { createServer } from 'node:http'
 import { randomBytes, createHash } from 'node:crypto'
@@ -9,7 +9,7 @@ export type LoginHandle = {
   signal?: AbortSignal
 }
 
-/** Token pair the flow produces and refreshes — structurally compatible with
+/** Token pair the flow produces and refreshes; structurally compatible with
  *  pi's OAuthCredentials (access/refresh/expires). */
 export type Credentials = {
   access: string

@@ -4,7 +4,7 @@ const { version: PLUGIN_VERSION } = pkg
 
 const loginSuggestion = '*If this persists, run /login to re-authenticate.*'
 
-/** Resolves the Junie API key — supplied by the caller to keep this module pi-agnostic. */
+/** Resolves the Junie API key, supplied by the caller to keep this module pi-agnostic. */
 export type ApiKeyResolver = () => Promise<string | undefined>
 
 /** Everything the stats functions need to reach the bridge. */
@@ -21,7 +21,7 @@ export type ModelsResponse = { data: Array<{ id: string }> }
 /** The outcome of a fallible stats call: the value, or what went wrong. */
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string }
 
-/** Balance snapshot from the bridge — or an error saying what went wrong. */
+/** Balance snapshot from the bridge, or an error saying what went wrong. */
 export async function fetchBalance(bridge: Bridge): Promise<Result<BalanceSnapshot>> {
   return tryRun(async () => {
     const res = await bridgeFetch(bridge, '/junie/balance', { headers: await authHeaders(bridge) })
@@ -33,7 +33,7 @@ export async function fetchBalance(bridge: Bridge): Promise<Result<BalanceSnapsh
   })
 }
 
-/** Model list from the bridge — or an error saying what went wrong. */
+/** Model list from the bridge, or an error saying what went wrong. */
 export async function fetchModels(bridge: Bridge): Promise<Result<ModelsResponse>> {
   return tryRun(async () => {
     const res = await bridgeFetch(bridge, '/v1/models')
@@ -54,7 +54,7 @@ export function makeAmountFormatter(balanceUnit: unknown) {
       : undefined
 }
 
-/** The report for the /junie command — `test` probes every model live. */
+/** The report for the /junie command; `test` probes every model live. */
 export function buildReportFor(bridge: Bridge, isTest: boolean): Promise<string> {
   return isTest ? buildTestReport(bridge) : buildReport(bridge)
 }
@@ -74,10 +74,10 @@ export function buildPlaceholderReport(bridge: Bridge, isTest: boolean): string 
 }
 
 export async function buildTestReport(bridge: Bridge): Promise<string> {
-  // In test mode the health check subsumes the plain model list — it shows
-  // every model AND whether it answers — so buildReport skips that section.
+  // In test mode the health check subsumes the plain model list: it shows
+  // every model AND whether it answers, so buildReport skips that section.
   // The balance is read before and after the probes: they cost credits, so a
-  // single concurrent reading would be neither pre- nor post-test — and the
+  // single concurrent reading would be neither pre- nor post-test. The
   // delta makes the "costs a few credits" caveat concrete.
   const before = await fetchBalance(bridge)
   const health = await fetchHealth(bridge)
@@ -131,13 +131,13 @@ function creditsToUsd(credits: number): number {
 
 function formatDollars(value: number): string {
   // Two decimals normally; keep showing digits when that would render as
-  // $0.00 — probe costs are real money, just tiny.
+  // $0.00, because probe costs are real money, just tiny.
   const fixed = value.toFixed(2)
   if (Number(fixed) === 0 && value !== 0) return `$${value.toFixed(4)}`
   return `$${fixed}`
 }
 
-/** The lines that need no network — everything the proxy already knows. */
+/** The lines that need no network: everything the proxy already knows. */
 function reportHeader({ port }: Bridge): string[] {
   return [`**Junie Bridge** ${PLUGIN_VERSION} — running on port ${port}`]
 }
@@ -178,7 +178,7 @@ async function buildReport(
   opts?: { skipModels?: boolean; balanceInfo?: Result<BalanceSnapshot> },
 ): Promise<string> {
   const balance = opts?.balanceInfo ?? (await fetchBalance(bridge))
-  // undefined in test mode — the health section lists the models instead
+  // undefined in test mode; the health section lists the models instead
   const models = opts?.skipModels ? undefined : await fetchModels(bridge)
 
   const lines = reportHeader(bridge)
@@ -220,7 +220,7 @@ async function buildReport(
   return lines.join('\n')
 }
 
-/** `**Test cost:** $0.0002` — undefined only when a balance reading failed. */
+/** `**Test cost:** $0.0002`; undefined only when a balance reading failed. */
 function costLine(before: Result<BalanceSnapshot>, after: Result<BalanceSnapshot>): string | undefined {
   if (!before.ok || !after.ok) return undefined
   const spent = before.value.balanceLeft - after.value.balanceLeft
