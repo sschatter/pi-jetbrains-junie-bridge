@@ -254,15 +254,13 @@ describe('probeAllModels', () => {
   })
 
   it('reports a probe timeout as a failed result, not a hang', async () => {
-    const seen: string[] = []
     server.use(
       // slower than the per-probe timeout the test passes below
       http.post(`${UPSTREAM}/v1/messages`, async () => {
         await delay(200)
         return HttpResponse.json({})
       }),
-      http.post(`${UPSTREAM}/v1/responses`, ({ request }) => {
-        seen.push(new URL(request.url).pathname)
+      http.post(`${UPSTREAM}/v1/responses`, () => {
         return HttpResponse.json({})
       }),
       http.post(googleEndpoint, () => HttpResponse.json({})),
