@@ -12,7 +12,7 @@ import type { TurnEndEvent } from '@earendil-works/pi-coding-agent'
 import { buildReportFor, fetchBalance, type Bridge } from './core/stats'
 import { showOverlay } from './ui/overlay'
 import type { JunieOAuth } from './pi'
-import { createFakeCtx, junieModel, otherModel, startExtension, type Running } from '../test/fake-pi'
+import { createFakeCtx, junieModel, otherModel, startExtension, type Running } from '../test/helpers/fake-pi'
 
 // The bridge is faked: fixed port, a recorded close spy, and MSW answering
 // its routes. The real bridge is covered in core/server.test.ts and the

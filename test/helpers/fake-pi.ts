@@ -14,7 +14,7 @@ import type {
   TurnEndEvent,
 } from '@earendil-works/pi-coding-agent'
 import { vi } from 'vitest'
-import pi from '../src/pi'
+import pi from '../../src/pi'
 
 /** Recorded status lines: last value per key. */
 export type StatusLog = Map<string, string | undefined>

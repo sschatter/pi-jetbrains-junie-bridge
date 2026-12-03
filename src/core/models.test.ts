@@ -68,7 +68,7 @@ describe('buildProviderModels thinking levels', () => {
     },
     {
       family: 'grok',
-      why: 'grok rejects reasoning_effort none, so "off" maps to the lowest accepted effort',
+      why: 'grok rejects reasoning_effort none, so "off" is disabled',
       off: null,
     },
   ]

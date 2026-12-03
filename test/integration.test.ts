@@ -6,7 +6,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setupServer } from 'msw/node'
 import { http, HttpResponse, passthrough } from 'msw'
-import { createFakeCtx, junieModel, otherModel, startExtension, type Running } from './fake-pi'
+import { createFakeCtx, junieModel, otherModel, startExtension, type Running } from './helpers/fake-pi'
 import { AUTH_TEST_ENDPOINT, UPSTREAM_BASE } from '../src/core/grazie-api'
 
 // showOverlay is mocked: it records the LiveReport pi.ts hands it, so the
