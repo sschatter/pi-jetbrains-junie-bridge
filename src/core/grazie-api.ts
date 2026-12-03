@@ -6,7 +6,7 @@
 import { KNOWN_GRAZIE_MODELS } from './models'
 
 const UPSTREAM_BASE = 'https://ingrazzio-cloud-prod.labs.jb.gg'
-const GRAZIE_AUTH_BASE = 'https://ingrazzio-cloud-prod.labs.jb.gg'
+export const AUTH_TEST_ENDPOINT = `${UPSTREAM_BASE}/auth/test`
 const BALANCE_TIMEOUT_MS = 8000
 const TEST_TIMEOUT_MS = 30_000
 const GOOGLE_PROJECT = 'jetbrains-grazie'
@@ -92,7 +92,7 @@ export async function forwardAnthropic(payload: ModelPayload, authHeader: string
 
 /** Raw Grazie /auth/test response: license info and remaining balance. */
 export async function fetchAuthTest(authHeader: string): Promise<Response> {
-  return fetch(`${GRAZIE_AUTH_BASE}/auth/test`, {
+  return fetch(AUTH_TEST_ENDPOINT, {
     headers: { Authorization: authHeader },
     signal: AbortSignal.timeout(BALANCE_TIMEOUT_MS),
   })
