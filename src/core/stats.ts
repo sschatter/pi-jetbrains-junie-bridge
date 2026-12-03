@@ -29,7 +29,11 @@ export function creditsToUsd(credits: number): number {
 }
 
 export function formatDollars(value: number): string {
-  return `$${value.toFixed(2)}`
+  // Two decimals normally; keep showing digits when that would render as
+  // $0.00 — probe costs are real money, just tiny.
+  const fixed = value.toFixed(2)
+  if (Number(fixed) === 0 && value !== 0) return `$${value.toFixed(4)}`
+  return `$${fixed}`
 }
 
 /** Grazie reports credits; /auth/test reports plain USD for some licence types. */
@@ -108,11 +112,10 @@ export async function buildReport(
   }
 }
 
-/** `**Test cost:** $0.001` — only when the probes actually spent something. */
+/** `**Test cost:** $0.0002` — undefined only when a balance reading failed. */
 export function costLine(before: BalanceSnapshot | null, after: BalanceSnapshot | null): string | undefined {
   if (before?.balanceLeft == null || after?.balanceLeft == null) return undefined
   const spent = before.balanceLeft - after.balanceLeft
-  if (spent <= 0) return undefined
   const money = makeAmountFormatter(after.balanceUnit ?? before.balanceUnit)
   return `**Test cost:** ${money(spent)}`
 }
@@ -187,5 +190,6 @@ export async function buildTestReport(bridge: Bridge): Promise<string> {
     skipModels: true,
     balanceInfo: after ?? before,
   })
-  return [base, '', testSection, '', costLine(before, after)].filter(Boolean).join('\n')
+  const cost = costLine(before, after)
+  return [base, '', testSection, '', cost].filter((part) => part !== undefined).join('\n')
 }
