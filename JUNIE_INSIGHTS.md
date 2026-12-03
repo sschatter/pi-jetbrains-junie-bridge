@@ -67,7 +67,7 @@ These are set in `IngrazzioLLMAccessKt` and are the same for OpenAI and Anthropi
 | `X-LLM-Model` | `openai` or `anthropic` |
 | `X-Keep-Path` | `true` |
 | `X-Accept-EAP-License` | `false` |
-| `X-Free-Google-Api` | `true` (conditional) |
+| `X-Forced-License-Free` | `2` (only when the model is the free-tier option; not sent by this bridge) |
 | `Content-Type` | `application/json` |
 | `Accept-Encoding` | `identity` |
 

@@ -1,7 +1,6 @@
 /**
  * The Junie/Grazie client — the only module that talks upstream.
- * Forwarders throw UnsupportedModelError for wrong-family models; upstream
- * 477 (X-Free-Google-Api rejected) flips a one-way flag and yields a 503.
+ * Forwarders throw UnsupportedModelError for wrong-family models.
  */
 
 import { KNOWN_GRAZIE_MODELS } from './models'
@@ -30,10 +29,6 @@ const GROK_MODEL_MAP: Headers = {
   'grok-4-6': 'grok-4.6',
   'grok-4-7': 'grok-4.7',
 }
-
-// X-Free-Google-Api can start rejected (upstream 477); the flag flips off
-// once and stays off for the proxy's lifetime.
-const grazieState: { freeGoogleApi: boolean } = { freeGoogleApi: true }
 
 type Headers = Record<string, string>
 type JsonRecord = Record<string, unknown>
@@ -66,47 +61,33 @@ export async function forwardResponses(payload: ModelPayload, authHeader: string
   const url = `${UPSTREAM_BASE}${RESPONSES_ENDPOINT}`
   const body = sanitizeResponses(payload)
   const headers = isGrokModel(payload.model) ? grokHeaders(authHeader) : openaiHeaders(authHeader)
-  const res = await fetch(url, {
+  return await fetch(url, {
     method: 'POST',
     headers,
     body: JSON.stringify(body),
   })
-  if (res.status === 477 && grazieState.freeGoogleApi) {
-    grazieState.freeGoogleApi = false
-    throw new FreeGoogleApiRejectedError()
-  }
-  return res
 }
 
 export async function forwardGoogle(model: string, method: string, search: string, body: string, authHeader: string) {
   if (!isGeminiModel(model)) throw new UnsupportedModelError(model, GOOGLE_ENDPOINT)
   const url = `${UPSTREAM_BASE}${googlePath(model, method)}${search}`
-  const res = await fetch(url, {
+
+  return await fetch(url, {
     method: 'POST',
     headers: googleHeaders(authHeader),
     body,
   })
-  if (res.status === 477 && grazieState.freeGoogleApi) {
-    grazieState.freeGoogleApi = false
-    throw new FreeGoogleApiRejectedError()
-  }
-  return res
 }
 
 export async function forwardAnthropic(payload: ModelPayload, authHeader: string) {
   requireAnthropic(payload, MESSAGES_ENDPOINT)
   const url = `${UPSTREAM_BASE}${MESSAGES_ENDPOINT}`
   const body = sanitizeAnthropic(payload)
-  const res = await fetch(url, {
+  return await fetch(url, {
     method: 'POST',
     headers: anthropicHeaders(authHeader),
     body: JSON.stringify(body),
   })
-  if (res.status === 477 && grazieState.freeGoogleApi) {
-    grazieState.freeGoogleApi = false
-    throw new FreeGoogleApiRejectedError()
-  }
-  return res
 }
 
 /** Raw Grazie /auth/test response — license info and remaining balance. */
@@ -161,7 +142,7 @@ function googlePath(model: string, method: string) {
 }
 
 function openaiHeaders(authHeader: string): Headers {
-  const h: Headers = {
+  return {
     Authorization: authHeader,
     'Content-Type': 'application/json',
     Accept: 'text/event-stream,application/json',
@@ -172,8 +153,6 @@ function openaiHeaders(authHeader: string): Headers {
     'Openai-Version': '2020-11-07',
     'X-Accept-EAP-License': 'false',
   }
-  if (grazieState.freeGoogleApi) h['X-Free-Google-Api'] = 'true'
-  return h
 }
 
 // Grok goes through the same OpenAI Responses payload/path, only the
@@ -199,7 +178,6 @@ function anthropicHeaders(authHeader: string) {
     'Openai-Version': '2020-11-07',
     'X-Accept-EAP-License': 'false',
   }
-  if (grazieState.freeGoogleApi) h['X-Free-Google-Api'] = 'true'
   return h
 }
 
@@ -275,14 +253,6 @@ function sanitizeSystem(system: unknown): unknown {
     const cc = cache_control as JsonRecord
     return { ...rest, cache_control: { type: cc['type'] } }
   })
-}
-
-/** Thrown by forwarders when upstream rejects X-Free-Google-Api with 477 —
- *  the flag flips off once and the server maps this to a retryable 503. */
-export class FreeGoogleApiRejectedError extends Error {
-  constructor() {
-    super('upstream returned 477, retrying without X-Free-Google-Api')
-  }
 }
 
 function requireResponses(payload: ModelPayload, endpoint: string): void {

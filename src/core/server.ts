@@ -9,7 +9,6 @@ import {
   forwardAnthropic,
   forwardGoogle,
   forwardResponses,
-  FreeGoogleApiRejectedError,
   probeAllModels,
   UnsupportedModelError,
   type ModelPayload,
@@ -216,10 +215,6 @@ function sendError(res: ServerResponse, e: unknown): void {
   }
   if (e instanceof UpstreamError) {
     sendJson(res, e.status, { error: { message: e.message, type: 'upstream_error', code: e.status } })
-    return
-  }
-  if (e instanceof FreeGoogleApiRejectedError) {
-    sendJson(res, 503, { error: { message: e.message, type: 'upstream_error', code: 503 } })
     return
   }
   sendJson(res, 500, { error: { message: extractErrorMessage(e), type: 'internal_error' } })

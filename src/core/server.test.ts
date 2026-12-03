@@ -7,7 +7,6 @@ import {
   forwardAnthropic,
   forwardGoogle,
   forwardResponses,
-  FreeGoogleApiRejectedError,
   probeAllModels,
   UnsupportedModelError,
 } from './grazie-api'
@@ -267,7 +266,6 @@ describe('error mapping', () => {
     it.each(chatRoutes)('on $name', async ({ route, forwarder, jsonBody }) => {
       const errors = [
         { error: new UnsupportedModelError('claude-sonnet-5', route), status: 400, type: 'invalid_request' },
-        { error: new FreeGoogleApiRejectedError(), status: 503, type: 'upstream_error' },
         { error: new Error('boom'), status: 500, type: 'internal_error' },
       ]
       for (const { error, status, type } of errors) {
