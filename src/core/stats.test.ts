@@ -192,4 +192,41 @@ describe('buildReportFor when the models list fails', () => {
   })
 })
 
+describe('rejects a malformed response', () => {
+  it.each([
+    {
+      name: 'balance',
+      endpoint: balanceEndpoint,
+      read: () => fetchBalance(bridge),
+      prefix: 'malformed balance response:',
+    },
+    {
+      name: 'models',
+      endpoint: `http://localhost:${PORT}/v1/models`,
+      read: () => fetchModels(bridge),
+      prefix: 'malformed models response:',
+    },
+  ])('$name starts with the malformed label', async ({ endpoint, read, prefix }) => {
+    server.use(http.get(endpoint, () => HttpResponse.json({})))
+
+    expect(await read()).toEqual({ ok: false, error: startingWith(prefix) })
+  })
+
+  it('health check starts with the malformed label', async () => {
+    server.use(
+      http.get(balanceEndpoint, () => HttpResponse.json({ balanceLeft: 1, balanceUnit: 'CREDITS' })),
+      http.get(`http://localhost:${PORT}/junie/test`, () => HttpResponse.json({})),
+    )
+
+    const report = await buildReportFor(bridge, true)
+    const prefix = 'malformed health check response:'
+
+    expect(report.slice(Math.max(0, report.indexOf(prefix)))).toEqual(startingWith(prefix))
+  })
+
+  function startingWith(prefix: string): string {
+    return expect.stringMatching(`^${prefix}`) as string
+  }
+})
+
 const scrubReport = (report: string) => report.replace(/\d+\.\d+\.\d+/, '<version>')

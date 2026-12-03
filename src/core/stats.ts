@@ -1,8 +1,38 @@
+import { z } from 'zod'
 import pkg from '../../package.json'
 
 const { version: PLUGIN_VERSION } = pkg
 
 const loginSuggestion = '*If this persists, run /login to re-authenticate.*'
+
+const balanceSnapshotSchema = z.object({
+  balanceLeft: z.number(),
+  balanceUnit: z.unknown(),
+  licenseType: z.string().optional(),
+})
+
+const modelsResponseSchema = z.object({
+  data: z.array(z.object({ id: z.string() })),
+})
+
+const bridgeErrorSchema = z.object({
+  error: z.object({ message: z.string().optional() }).optional(),
+})
+
+const healthResultsSchema = z.object({
+  results: z.array(
+    z.object({
+      id: z.string(),
+      ok: z.boolean(),
+      status: z.number(),
+      latencyMs: z.number(),
+      error: z.string().optional(),
+    }),
+  ),
+  totalMs: z.number(),
+})
+
+type HealthResults = z.infer<typeof healthResultsSchema>
 
 /** Resolves the Junie API key, supplied by the caller to keep this module pi-agnostic. */
 export type ApiKeyResolver = () => Promise<string | undefined>
@@ -10,13 +40,9 @@ export type ApiKeyResolver = () => Promise<string | undefined>
 /** Everything the stats functions need to reach the bridge. */
 export type Bridge = { port: number; getApiKey: ApiKeyResolver }
 
-export type BalanceSnapshot = {
-  balanceLeft: number
-  balanceUnit: unknown
-  licenseType?: string
-}
+export type BalanceSnapshot = z.infer<typeof balanceSnapshotSchema>
 
-export type ModelsResponse = { data: Array<{ id: string }> }
+export type ModelsResponse = z.infer<typeof modelsResponseSchema>
 
 /** The outcome of a fallible stats call: the value, or what went wrong. */
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string }
@@ -26,10 +52,7 @@ export async function fetchBalance(bridge: Bridge): Promise<Result<BalanceSnapsh
   return tryRun(async () => {
     const res = await bridgeFetch(bridge, '/junie/balance', { headers: await authHeaders(bridge) })
     if (!res.ok) throw new Error(await bridgeError(res))
-    const snap = (await res.json()) as BalanceSnapshot
-    // TODO: use zod instead
-    if (typeof snap.balanceLeft !== 'number') throw new Error('malformed balance response')
-    return snap
+    return parseResponse(balanceSnapshotSchema, await res.json(), 'malformed balance response')
   })
 }
 
@@ -38,10 +61,7 @@ export async function fetchModels(bridge: Bridge): Promise<Result<ModelsResponse
   return tryRun(async () => {
     const res = await bridgeFetch(bridge, '/v1/models')
     if (!res.ok) throw new Error(await bridgeError(res))
-    const models = (await res.json()) as ModelsResponse
-    // TODO: use zod instead
-    if (!Array.isArray(models.data)) throw new Error('malformed models response')
-    return models
+    return parseResponse(modelsResponseSchema, await res.json(), 'malformed models response')
   })
 }
 
@@ -112,8 +132,8 @@ async function bridgeFetch(bridge: Bridge, path: string, init?: RequestInit): Pr
 
 /** The error detail from a bridge error response, or its status as fallback. */
 async function bridgeError(res: Response): Promise<string> {
-  const err = (await res.json().catch(() => null)) as { error?: { message?: string } } | null
-  return err?.error?.message ?? `HTTP ${res.status}`
+  const parsed = bridgeErrorSchema.safeParse(await res.json().catch(() => null))
+  return (parsed.success ? parsed.data.error?.message : undefined) ?? `HTTP ${res.status}`
 }
 
 /** Bearer headers for bridge-internal calls, from the resolved API key. */
@@ -142,19 +162,11 @@ function reportHeader({ port }: Bridge): string[] {
   return [`**Junie Bridge** ${PLUGIN_VERSION} — running on port ${port}`]
 }
 
-type HealthResults = {
-  results: Array<{ id: string; ok: boolean; status: number; latencyMs: number; error?: string }>
-  totalMs: number
-}
-
 function fetchHealth(bridge: Bridge): Promise<Result<HealthResults>> {
   return tryRun(async () => {
     const res = await bridgeFetch(bridge, '/junie/test', { headers: await authHeaders(bridge) })
     if (!res.ok) throw new Error(await bridgeError(res))
-    const data = (await res.json()) as HealthResults
-    // TODO: use zod instead
-    if (!Array.isArray(data.results)) throw new Error('malformed health check response')
-    return data
+    return parseResponse(healthResultsSchema, await res.json(), 'malformed health check response')
   })
 }
 
@@ -226,4 +238,10 @@ function costLine(before: Result<BalanceSnapshot>, after: Result<BalanceSnapshot
   const spent = before.value.balanceLeft - after.value.balanceLeft
   const money = makeAmountFormatter(after.value.balanceUnit ?? before.value.balanceUnit)
   return `**Test cost:** ${money(spent)}`
+}
+
+function parseResponse<T>(schema: z.ZodType<T>, data: unknown, malformed: string): T {
+  const parsed = schema.safeParse(data)
+  if (!parsed.success) throw new Error(`${malformed}:\n${z.prettifyError(parsed.error)}`)
+  return parsed.data
 }
