@@ -22,14 +22,30 @@ npm run format
 - No region-like comment banners (e.g. `// ─── Section ───`). If code needs a
   banner to be navigable, extract a module or named function instead.
 - In tests, keep blank lines between arrange, act, and assert blocks.
+  A blank line means a phase boundary: never blank lines *inside* a block.
+  Comments, not blanks, group assertions within the assert block.
+- In test files, tests come first, helpers below them: the file reads as a
+  spec top to bottom, and helpers do not clutter the test narrative.
+- Assertions must fail usefully. Never `expect(arr.every(...)).toBe(true)`
+  (reports only `expected true, received false`): use `toMatchObject` on
+  arrays, tuple `toEqual` on projections, or per-element loops instead.
+- Assertions must not run inside mock/handler callbacks (e.g. msw handlers):
+  handlers record what they see, tests assert on the recorded data. This
+  keeps AAA intact and failures attributable.
 - Prefer `it.each`/parameterized tests over separate tests with near-identical
   bodies: one `it.each` per behavior, grouped in a describe named after it.
   Use `$field` interpolation in test names so each case is identifiable.
+  Table cases may carry documentation-only fields (e.g. `why`) explaining why
+  the case exists.
 - No special characters (em dashes, arrows, emoji, check marks) in prose,
   test names or string literals: they garble in CI logs and some terminals.
   Plain punctuation only: `a resolves to b` not `a → b`, commas and colons
   instead of em dashes. A test asserting output that legitimately contains
   such characters is the only exception.
+- vitest types its asymmetric matchers (`expect.any`, `expect.stringContaining`)
+  as `any`, tripping the type-checked lint rules. Use small typed factories
+  (`const anyNumber = (): number => expect.any(Number) as number`) instead of
+  per-site disables or rule relaxation.
 
 ## Module structure
 

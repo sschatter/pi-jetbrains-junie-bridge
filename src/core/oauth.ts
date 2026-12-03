@@ -101,6 +101,9 @@ async function startCallbackServer(signal?: AbortSignal) {
     rejectCallback = reject
   })
 
+  // Port probing re-listens on each EADDRINUSE; every listen() attaches an
+  // internal once('listening') listener, so the 20-port range can legitimately
+  // exceed Node's default 10-listener warning.
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost')
     const code = url.searchParams.get('code')
@@ -125,6 +128,8 @@ async function startCallbackServer(signal?: AbortSignal) {
     res.end()
   })
 
+  server.setMaxListeners(OAUTH.callbackPortEnd - OAUTH.callbackPortStart + 2)
+
   // Respect abort signal
   if (signal) {
     signal.addEventListener(
@@ -139,17 +144,21 @@ async function startCallbackServer(signal?: AbortSignal) {
 
   const port: number = await new Promise((resolve, reject) => {
     let current = OAUTH.callbackPortStart
+    // one error handler for all attempts: each listen() failure bumps the
+    // port and retries, so no listener accumulates per attempt
+    server.on('error', () => {
+      current++
+      tryPort()
+    })
     const tryPort = () => {
       if (current > OAUTH.callbackPortEnd) {
+        // free the server: allocation failed, nobody else will close it
+        server.close()
         reject(
           new Error(`Cannot start OAuth callback server on ports ${OAUTH.callbackPortStart}-${OAUTH.callbackPortEnd}`),
         )
         return
       }
-      server.once('error', () => {
-        current++
-        tryPort()
-      })
       server.listen(current, 'localhost', () => resolve(current))
     }
     tryPort()
