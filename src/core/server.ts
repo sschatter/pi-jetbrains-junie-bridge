@@ -8,13 +8,14 @@ import {
   fetchAuthTest,
   forwardAnthropic,
   forwardGoogle,
-  forwardOpenAI,
   forwardResponses,
   FreeGoogleApiRejectedError,
   probeAllModels,
   UnsupportedModelError,
   type ModelPayload,
 } from './grazie-api'
+
+export const GOOGLE_ROUTES_PREFIX = '/google/v1beta'
 
 export async function startServer() {
   async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -32,15 +33,15 @@ export async function startServer() {
     const url = new URL(req.url ?? '/', 'http://localhost')
     const path = url.pathname
 
-    if (req.method === 'POST' && (path === '/v1/responses' || path === '/responses')) {
+    if (req.method === 'POST' && path === `/v1/responses`) {
       await handleResponses(req, res)
-    } else if (req.method === 'POST' && (path === '/v1/chat/completions' || path === '/chat/completions')) {
-      await handleChatCompletions(req, res)
     } else if (req.method === 'POST' && path === '/v1/messages') {
       await handleMessages(req, res)
-    } else if (req.method === 'POST' && path.startsWith('/google/')) {
+    } else if (req.method === 'POST' && path.startsWith(GOOGLE_ROUTES_PREFIX)) {
       await handleGoogle(req, res, url)
-    } else if (req.method === 'GET' && (path === '/v1/models' || path === '/models')) {
+    } else if (req.method === 'GET' && path === `/v1/models`) {
+      // OpenAI-style discovery route — pi-ai's OpenAI clients and the /junie
+      // report both fetch {baseUrl}/models.
       handleModels(req, res)
     } else if (req.method === 'GET' && path === '/junie/balance') {
       await handleBalance(req, res)
@@ -67,18 +68,6 @@ export async function startServer() {
   })
 
   return { server, port: boundPort }
-}
-
-// ─── Route Handlers ─────────────────────────────────────────────────────────
-
-async function handleChatCompletions(req: IncomingMessage, res: ServerResponse) {
-  try {
-    const auth = requireAuth(req)
-    const payload = await readPayload(req)
-    await pipeUpstream(await forwardOpenAI(payload, auth), res, Boolean(payload.stream))
-  } catch (e) {
-    sendError(res, e)
-  }
 }
 
 async function handleResponses(req: IncomingMessage, res: ServerResponse) {
@@ -174,25 +163,56 @@ async function handleBalance(req: IncomingMessage, res: ServerResponse) {
   }
 }
 
-/** A failure the proxy knows how to phrase for the client. Thrown by guards
- *  and helpers, rendered by the route handlers' catch. */
-class HttpError extends Error {
+/** Request lacks any usable credential. */
+class NotAuthenticatedError extends Error {
+  constructor() {
+    super('Not authenticated — run /login in Pi')
+  }
+}
+
+/** Upstream answered with an error; carries its status and body through. */
+class UpstreamError extends Error {
   constructor(
     public readonly status: number,
-    public readonly type: string,
-    message: string,
+    public readonly body: string,
   ) {
-    super(message)
+    super(body)
+  }
+}
+
+/** Request body is not parseable JSON. */
+class MalformedJsonError extends Error {
+  constructor(body: string) {
+    super(`Malformed JSON body: ${body.slice(0, 200)}`)
+  }
+}
+
+/** Google route path does not match the /models/<id>:<method> shape. */
+class UnsupportedGooglePathError extends Error {
+  constructor(pathname: string) {
+    super(`Unsupported Google path: ${pathname}`)
   }
 }
 
 function sendError(res: ServerResponse, e: unknown): void {
-  if (e instanceof HttpError) {
-    sendJson(res, e.status, { error: { message: e.message, type: e.type, code: e.status } })
+  if (e instanceof NotAuthenticatedError) {
+    sendJson(res, 401, { error: { message: e.message, type: 'auth_error' } })
+    return
+  }
+  if (e instanceof MalformedJsonError) {
+    sendJson(res, 400, { error: { message: e.message, type: 'invalid_json' } })
+    return
+  }
+  if (e instanceof UnsupportedGooglePathError) {
+    sendJson(res, 404, { error: { message: e.message, type: 'not_found' } })
     return
   }
   if (e instanceof UnsupportedModelError) {
     sendJson(res, 400, { error: { message: e.message, type: 'invalid_request' } })
+    return
+  }
+  if (e instanceof UpstreamError) {
+    sendJson(res, e.status, { error: { message: e.message, type: 'upstream_error', code: e.status } })
     return
   }
   if (e instanceof FreeGoogleApiRejectedError) {
@@ -205,15 +225,14 @@ function sendError(res: ServerResponse, e: unknown): void {
 /** Guard: reject requests without auth. Returns the header to forward. */
 function requireAuth(req: IncomingMessage): string {
   const auth = getAuthHeader(req)
-  if (!auth) throw new HttpError(401, 'auth_error', 'Not authenticated — run /login in Pi')
+  if (!auth) throw new NotAuthenticatedError()
   return auth
 }
 
 /** Shared tail of every chat route: forward errors, pipe streams, pass JSON. */
 async function pipeUpstream(upstream: Response, res: ServerResponse, stream: boolean): Promise<void> {
   if (!upstream.ok) {
-    const text = await upstream.text()
-    throw new HttpError(upstream.status, 'upstream_error', text)
+    throw new UpstreamError(upstream.status, await upstream.text())
   }
 
   if (stream) {
@@ -240,13 +259,13 @@ async function readPayload(req: IncomingMessage): Promise<ModelPayload> {
   try {
     return JSON.parse(body) as ModelPayload
   } catch {
-    throw new HttpError(400, 'invalid_json', `Malformed JSON body: ${body.slice(0, 200)}`)
+    throw new MalformedJsonError(body)
   }
 }
 
 function getGoogleRequestParams(url: URL) {
   const match = url.pathname.match(/\/models\/([^:/]+):(\w+)$/)
-  if (!match) throw new HttpError(404, 'not_found', `Unsupported Google path: ${url.pathname}`)
+  if (!match) throw new UnsupportedGooglePathError(url.pathname)
   const [, model, method] = match
   return [model, method]
 }

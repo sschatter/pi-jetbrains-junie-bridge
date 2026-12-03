@@ -23,12 +23,10 @@ export default async function (pi: ExtensionAPI) {
     getApiKey: (cred: { access: string }) => cred.access,
   }
 
-  // Single provider — OpenAI models inherit provider-level api/baseUrl,
-  // Claude models override per-model (api + baseUrl).
+  // Every model family carries its own api + baseUrl — the routes they speak
+  // are too different for a meaningful provider-level default.
   pi.registerProvider('junie', {
     name: 'JetBrains Junie',
-    baseUrl: `http://localhost:${port}/v1`,
-    api: 'openai-completions',
     authHeader: true,
     oauth,
     models: [
@@ -47,7 +45,6 @@ export default async function (pi: ExtensionAPI) {
     getApiKey: async () => modelRegistry?.getApiKeyForProvider('junie'),
   }
 
-  // ── Status line ────────────────────────────────────────────────────────────
   // Handlers fire-and-forget syncStatus so the model picker is not blocked on
   // Grazie. A fresh {} token per sync means only the latest run may apply;
   // older in-flight fetches still finish but their result is dropped.

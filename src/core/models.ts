@@ -5,6 +5,7 @@
  */
 import type { ProviderModelConfig } from '@earendil-works/pi-coding-agent'
 import type { Api, Model } from '@earendil-works/pi-ai'
+import { GOOGLE_ROUTES_PREFIX } from './server'
 
 // All known Grazie/Junie model IDs (extracted from Junie CLI v3013.7, 2026-09-17;
 // all new models verified live against the Grazie backend).
@@ -101,9 +102,8 @@ const OPENAI_COMPAT: Compat = {
 }
 
 // Maps Pi's thinking levels to the Grazie/OpenAI ReasoningEffort enum values
-// (minimal|low|medium|high|xhigh|none). Sending `reasoning.effort` is only
-// accepted by the Grazie backend on the OpenAI Responses API (/v1/responses),
-// never on /v1/chat/completions when function tools are present.
+// (minimal|low|medium|high|xhigh|none). `reasoning.effort` is only accepted
+// by the Grazie backend on the OpenAI Responses API (/v1/responses).
 const OPENAI_THINKING_LEVEL_MAP = {
   off: 'none',
   minimal: 'minimal',
@@ -159,17 +159,20 @@ function buildProviderModel(id: string, compat: Compat | undefined, type: string
   }
   if (type === 'claude') {
     model.api = 'anthropic-messages'
+    // The anthropic-messages client appends the full path (/v1/messages)
+    // itself, so the baseUrl is just the proxy origin.
     model.baseUrl = `http://localhost:${port}`
   } else if (type === 'gemini') {
     // pi-ai drives these with the @google/genai SDK, which appends
     // /models/<id>:generateContent to the baseUrl. The bridge rewrites that
     // onto the Grazie Vertex path (see handleGoogle in server.mjs).
     model.api = 'google-generative-ai'
-    model.baseUrl = `http://localhost:${port}/google/v1beta`
+    model.baseUrl = `http://localhost:${port}${GOOGLE_ROUTES_PREFIX}`
   } else {
     // OpenAI / Grok: use the Responses API so `reasoning.effort` is honoured
-    // together with function tools. baseUrl is inherited from the provider.
+    // together with function tools.
     model.api = 'openai-responses'
+    model.baseUrl = `http://localhost:${port}/v1`
     model.thinkingLevelMap = type === 'grok' ? GROK_THINKING_LEVEL_MAP : OPENAI_THINKING_LEVEL_MAP
   }
   return model

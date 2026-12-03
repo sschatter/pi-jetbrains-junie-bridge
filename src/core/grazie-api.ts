@@ -55,25 +55,13 @@ export class UnsupportedModelError extends Error {
   }
 }
 
-export async function forwardOpenAI(payload: ModelPayload, authHeader: string) {
-  requireOpenAI(payload, '/v1/chat/completions. Use claude-* models via /v1/messages')
-  const url = `${UPSTREAM_BASE}/v1/chat/completions`
-  const body = sanitizeOpenAI(payload)
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: openaiHeaders(authHeader),
-    body: JSON.stringify(body),
-  })
-  if (res.status === 477 && grazieState.freeGoogleApi) {
-    grazieState.freeGoogleApi = false
-    throw new FreeGoogleApiRejectedError()
-  }
-  return res
-}
+const RESPONSES_ENDPOINT = '/v1/responses'
+const MESSAGES_ENDPOINT = '/v1/messages'
+const GOOGLE_ENDPOINT = '/google/v1beta'
 
 export async function forwardResponses(payload: ModelPayload, authHeader: string) {
-  requireResponses(payload, '/v1/responses. Use claude-* models via /v1/messages')
-  const url = `${UPSTREAM_BASE}/v1/responses`
+  requireResponses(payload, RESPONSES_ENDPOINT)
+  const url = `${UPSTREAM_BASE}${RESPONSES_ENDPOINT}`
   const body = sanitizeResponses(payload)
   const headers = isGrokModel(payload.model) ? grokHeaders(authHeader) : openaiHeaders(authHeader)
   const res = await fetch(url, {
@@ -89,7 +77,7 @@ export async function forwardResponses(payload: ModelPayload, authHeader: string
 }
 
 export async function forwardGoogle(model: string, method: string, search: string, body: string, authHeader: string) {
-  if (!isGeminiModel(model)) throw new UnsupportedModelError(model, `the Google route`)
+  if (!isGeminiModel(model)) throw new UnsupportedModelError(model, GOOGLE_ENDPOINT)
   const url = `${UPSTREAM_BASE}${googlePath(model, method)}${search}`
   const res = await fetch(url, {
     method: 'POST',
@@ -104,8 +92,8 @@ export async function forwardGoogle(model: string, method: string, search: strin
 }
 
 export async function forwardAnthropic(payload: ModelPayload, authHeader: string) {
-  requireAnthropic(payload, '/v1/messages. It should use /v1/chat/completions')
-  const url = `${UPSTREAM_BASE}/v1/messages`
+  requireAnthropic(payload, MESSAGES_ENDPOINT)
+  const url = `${UPSTREAM_BASE}${MESSAGES_ENDPOINT}`
   const body = sanitizeAnthropic(payload)
   const res = await fetch(url, {
     method: 'POST',
@@ -171,7 +159,6 @@ function googlePath(model: string, method: string) {
   return `/v1beta1/projects/${GOOGLE_PROJECT}/locations/global/publishers/google/models/${model}:${method}`
 }
 
-// ─── Headers ─────────────────────────────────────────────────────────────────
 const grazieAgent = '{"name":"junie:cli","version":"26.11.4"}'
 
 function openaiHeaders(authHeader: string): Headers {
@@ -217,23 +204,6 @@ function anthropicHeaders(authHeader: string) {
   return h
 }
 
-const OPENAI_ALLOWED = new Set([
-  'model',
-  'messages',
-  'max_tokens',
-  'temperature',
-  'top_p',
-  'stream',
-  'stream_options',
-  'stop',
-  'tools',
-  'tool_choice',
-  'seed',
-  'response_format',
-  'max_completion_tokens',
-  'reasoning_effort',
-])
-
 const ANTHROPIC_ALLOWED = new Set([
   'model',
   'messages',
@@ -278,18 +248,6 @@ const RESPONSES_ALLOWED = new Set([
   'cache_control',
 ])
 
-function sanitizeOpenAI(payload: ModelPayload): JsonRecord {
-  const safe: ModelPayload = { model: payload.model }
-  for (const [k, v] of Object.entries(payload)) {
-    if (OPENAI_ALLOWED.has(k)) safe[k] = v
-  }
-  safe.model = resolveOpenAIModelId(payload.model)
-  if (safe.stream) {
-    safe.stream_options = { include_usage: true, ...(safe.stream_options || {}) }
-  }
-  return safe
-}
-
 function sanitizeResponses(payload: ModelPayload): JsonRecord {
   const safe: ModelPayload = { model: payload.model }
   for (const [k, v] of Object.entries(payload)) {
@@ -328,10 +286,6 @@ export class FreeGoogleApiRejectedError extends Error {
   }
 }
 
-function requireOpenAI(payload: ModelPayload, endpoint: string): void {
-  if (!isOpenAIModel(payload.model)) throw new UnsupportedModelError(payload.model, endpoint)
-}
-
 function requireResponses(payload: ModelPayload, endpoint: string): void {
   if (!isOpenAIModel(payload.model) && !isGrokModel(payload.model)) {
     throw new UnsupportedModelError(payload.model, endpoint)
@@ -357,7 +311,7 @@ type ModelRoute = {
 
 const TEST_ROUTES: Record<ModelFamily, ModelRoute> = {
   anthropic: {
-    url: () => `${UPSTREAM_BASE}/v1/messages`,
+    url: () => `${UPSTREAM_BASE}${MESSAGES_ENDPOINT}`,
     headers: anthropicHeaders,
     body: (model) => ({
       model,
@@ -374,7 +328,7 @@ const TEST_ROUTES: Record<ModelFamily, ModelRoute> = {
     }),
   },
   openai: {
-    url: () => `${UPSTREAM_BASE}/v1/responses`,
+    url: () => `${UPSTREAM_BASE}${RESPONSES_ENDPOINT}`,
     headers: (authHeader, model) => (isGrokModel(model) ? grokHeaders(authHeader) : openaiHeaders(authHeader)),
     body: (model) => ({
       model: resolveOpenAIModelId(model),
