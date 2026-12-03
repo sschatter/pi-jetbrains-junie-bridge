@@ -310,7 +310,7 @@ export async function fetchAuthTest(authHeader: string): Promise<Response> {
 }
 
 // ─── Model Health Check ─────────────────────────────────────────────────────
-const TEST_TIMEOUT_MS = 20_000
+const TEST_TIMEOUT_MS = 30_000
 
 // One dispatch for the family decision, one table deriving everything else —
 // url, headers and body shape for a family live side by side. A minimal
@@ -366,6 +366,12 @@ export type ModelTestResult = {
   error?: string
 }
 
+export async function probeAllModels(authHeader: string) {
+  const started = Date.now()
+  const results = await Promise.all(KNOWN_GRAZIE_MODELS.map((m) => probeModel(m, authHeader)))
+  return { totalMs: Date.now() - started, results }
+}
+
 async function probeModel(modelId: string, authHeader: string): Promise<ModelTestResult> {
   const started = Date.now()
   try {
@@ -392,12 +398,6 @@ async function probeModel(modelId: string, authHeader: string): Promise<ModelTes
   } catch (e) {
     return { id: modelId, ok: false, status: 0, latencyMs: Date.now() - started, error: extractErrorMessage(e) }
   }
-}
-
-export async function probeAllModels(authHeader: string) {
-  const started = Date.now()
-  const results = await Promise.all(KNOWN_GRAZIE_MODELS.map((m) => probeModel(m, authHeader)))
-  return { totalMs: Date.now() - started, results }
 }
 
 // ─── Error Helpers ──────────────────────────────────────────────────────────

@@ -107,14 +107,8 @@ export default async function (pi: ExtensionAPI) {
       // noinspection ES6MissingAwait - intentionally, we replace the content when it is ready
       const pending = buildReportFor(bridge, isTest)
 
-      // pi.sendMessage() would be simpler, but every custom message is converted
-      // into a user message for the LLM (convertToLlm in pi's core/messages) —
-      // the `display` flag only controls TUI rendering. A status dump has no
-      // business in the context window, so it goes into a dismissible overlay
-      // instead. Without a TUI (RPC/print mode) there is nothing to show it in,
-      // so the message is the fallback rather than losing the output entirely.
       if (!ctx.hasUI) {
-        pi.sendMessage({ customType: 'junie-status', content: await pending, display: true })
+        process.stdout.write(`${await pending}\n`)
         return
       }
 
