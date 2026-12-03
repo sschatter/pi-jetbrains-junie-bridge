@@ -7,6 +7,10 @@ import type { ProviderModelConfig } from '@earendil-works/pi-coding-agent'
 import type { Api, Model } from '@earendil-works/pi-ai'
 import { GOOGLE_ROUTES_PREFIX } from './server'
 
+/** What this provider registers: only chat models. The pi package exports
+ *  just the union, so narrow it once at the producer. */
+export type ChatModelConfig = Extract<ProviderModelConfig, { type?: 'chat' }>
+
 // All known Grazie/Junie model IDs (extracted from Junie CLI v3013.7, 2026-09-17;
 // all new models verified live against the Grazie backend).
 // Routing by prefix: claude-* → anthropic passthrough, openai-*/grok-* → OpenAI
@@ -77,19 +81,12 @@ const MODEL_METADATA: Record<string, ModelParams> = {
   'gemini-4-neon': { reasoning: true, contextWindow: 1048576, maxTokens: 65536 },
 }
 
-const PREFIX_DEFAULTS: Record<string, ModelParams> = {
-  'openai-': { reasoning: true, contextWindow: 1000000, maxTokens: 32768 },
-  'claude-': { reasoning: true, contextWindow: 1000000, maxTokens: 128000 },
-  'grok-': { reasoning: true, contextWindow: 500000, maxTokens: 32768 },
-  'gemini-': { reasoning: true, contextWindow: 1048576, maxTokens: 65536 },
-}
-
 function getModelMeta(id: string): ModelParams {
-  if (MODEL_METADATA[id]) return MODEL_METADATA[id]
-  for (const [prefix, defaults] of Object.entries(PREFIX_DEFAULTS)) {
-    if (id.startsWith(prefix)) return defaults
-  }
-  return { reasoning: false, contextWindow: 128000, maxTokens: 16384 }
+  const meta = MODEL_METADATA[id]
+  // every KNOWN_GRAZIE_MODELS id must have an explicit entry: guessed
+  // params would silently mis-configure the model in pi (pinned by test)
+  if (!meta) throw new Error(`No metadata for model ${id}; add it to MODEL_METADATA`)
+  return meta
 }
 
 type Compat = Model<Api>['compat']
@@ -114,12 +111,10 @@ const OPENAI_THINKING_LEVEL_MAP = {
   max: 'xhigh',
 }
 
-// Grok rejects `reasoning_effort: none` ("This model does not support
-// `reasoning_effort` value `none`."), so Pi's "off" maps to the lowest effort
-// the model accepts instead of disabling reasoning.
+// Grok rejects `reasoning_effort: none`. So it is turned off.
 const GROK_THINKING_LEVEL_MAP = {
   ...OPENAI_THINKING_LEVEL_MAP,
-  off: 'minimal',
+  off: null,
 }
 
 const CLAUDE_COMPAT: Compat = {
@@ -135,19 +130,19 @@ const PREFIX_BY_TYPE: Record<string, string> = {
   openai: 'openai-',
 }
 
-export function buildProviderModels(type: string, port: number): ProviderModelConfig[] {
+export function buildProviderModels(type: string, port: number): ChatModelConfig[] {
   const prefix = PREFIX_BY_TYPE[type]
   // Gemini goes through pi-ai's Google client, which ignores the OpenAI/Claude
   // compat flags; leave them off rather than sending misleading ones.
   const compat = type === 'claude' ? CLAUDE_COMPAT : type === 'gemini' ? undefined : OPENAI_COMPAT
-  return KNOWN_GRAZIE_MODELS.filter((id) => id.startsWith(prefix)).map((id) => {
-    return buildProviderModel(id, compat, type, port)
-  })
+  return KNOWN_GRAZIE_MODELS.filter((id) => id.startsWith(prefix)).map((id) =>
+    buildProviderModel(id, compat, type, port),
+  )
 }
 
 function buildProviderModel(id: string, compat: Compat | undefined, type: string, port: number) {
   const meta = getModelMeta(id)
-  const model: ProviderModelConfig = {
+  const model: ChatModelConfig = {
     id,
     name: id + ' (Junie)',
     reasoning: meta.reasoning,
