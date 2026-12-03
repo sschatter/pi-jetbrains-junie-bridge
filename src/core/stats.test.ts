@@ -23,10 +23,10 @@ const balanceEndpoint = `http://localhost:${PORT}/junie/balance`
 
 describe('fetchBalance', () => {
   it('returns the snapshot on success', async () => {
+    const seen: Record<string, string | null> = {}
     server.use(
       http.get(balanceEndpoint, ({ request }) => {
-        expect(request.headers.get('authorization')).toBe('Bearer test-key')
-
+        seen['authorization'] = request.headers.get('authorization')
         return HttpResponse.json({ balanceLeft: 123, balanceUnit: 'CREDITS', licenseType: 'AIP' })
       }),
     )
@@ -34,13 +34,14 @@ describe('fetchBalance', () => {
     const snapshot = await fetchBalance(bridge)
 
     expect(snapshot).toEqual({ ok: true, value: { balanceLeft: 123, balanceUnit: 'CREDITS', licenseType: 'AIP' } })
+    expect(seen['authorization']).toBe('Bearer test-key')
   })
 
   it('sends no Authorization header when no API key is resolved', async () => {
+    const seen: Record<string, string | null> = {}
     server.use(
       http.get(balanceEndpoint, ({ request }) => {
-        expect(request.headers.get('authorization')).toBe(null)
-
+        seen['authorization'] = request.headers.get('authorization')
         return HttpResponse.json({ balanceLeft: 0, balanceUnit: 'CREDITS' })
       }),
     )
@@ -48,6 +49,7 @@ describe('fetchBalance', () => {
     const snapshot = await fetchBalance({ port: PORT, getApiKey: () => Promise.resolve(undefined) })
 
     expect(snapshot.ok).toBe(true)
+    expect(seen['authorization']).toBe(null)
   })
 
   it('carries the upstream error message on a non-OK response', async () => {
