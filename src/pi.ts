@@ -72,7 +72,7 @@ export default async function (pi: ExtensionAPI) {
     const snap = await fetchBalance(bridge)
     if (!snap || typeof snap.balanceLeft !== 'number' || statusToken !== token) return
     try {
-      startBalance = snap.balanceLeft
+      startBalance ??= snap.balanceLeft
       const used = startBalance - snap.balanceLeft
       const money = makeAmountFormatter(snap.balanceUnit)
       ctx.ui.setStatus('junie', `Junie: ${money(snap.balanceLeft)} left · −${money(used)} this session`)

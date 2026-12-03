@@ -113,8 +113,11 @@ src/
   pi.ts                plugin wiring: provider registration, OAuth adapter,
                        status line, event handlers, /junie command
   core/
-    server.ts          the proxy itself — routes, payload translation,
-                       SSE streaming
+    server.ts          the proxy's HTTP surface — routing, auth guard, JSON/SSE
+                       piping, error rendering; no Grazie knowledge
+    grazie-api.ts      the Junie/Grazie client — model-ID mapping, per-family
+                       headers, payload sanitization, chat forwarding, balance
+                       lookup and model probes (no HTTP-server imports)
     models.ts          Grazie model catalogue and per-family routing rules
                        (pi's types only, to describe the model config)
     oauth.ts           JetBrains PKCE login + token refresh; pi.ts adapts

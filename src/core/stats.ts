@@ -2,8 +2,7 @@ import pkg from '../../package.json'
 
 const { version: PLUGIN_VERSION } = pkg
 
-/** Resolves the current Junie API key — supplied by the caller, so this module
- *  stays agnostic of how pi stores credentials. */
+/** Resolves the Junie API key — supplied by the caller to keep this module pi-agnostic. */
 export type ApiKeyResolver = () => Promise<string | undefined>
 
 export type BalanceSnapshot = {
@@ -13,8 +12,7 @@ export type BalanceSnapshot = {
   error?: { message: string }
 }
 
-/** Everything the stats functions need to reach the bridge — explicit, so
- *  each function is testable in isolation with a stub. */
+/** Everything the stats functions need to reach the bridge. */
 export type Bridge = { port: number; getApiKey: ApiKeyResolver }
 
 /** Bearer headers for bridge-internal calls, from the resolved API key. */
@@ -43,8 +41,7 @@ export function makeAmountFormatter(balanceUnit: unknown) {
       : undefined
 }
 
-/** Balance snapshot from the bridge (or null) — shared by the status line
- *  in pi.ts, the /junie report and the test command's before/after readings. */
+/** Balance snapshot from the bridge, or null on failure. */
 export async function fetchBalance(bridge: Bridge): Promise<BalanceSnapshot | null> {
   try {
     const res = await fetch(`http://localhost:${bridge.port}/junie/balance`, {
@@ -111,8 +108,7 @@ export async function buildReport(
   }
 }
 
-/** `**Test cost:** $0.001` — only when both readings succeeded and the
- *  probes actually consumed something. */
+/** `**Test cost:** $0.001` — only when the probes actually spent something. */
 export function costLine(before: BalanceSnapshot | null, after: BalanceSnapshot | null): string | undefined {
   if (before?.balanceLeft == null || after?.balanceLeft == null) return undefined
   const spent = before.balanceLeft - after.balanceLeft
@@ -158,9 +154,7 @@ export async function buildHealthSection(bridge: Bridge): Promise<string> {
   }
 }
 
-/** The overlay opens on these local facts while the network calls fill in —
- *  the balance round-trip takes a second or two and would make the command
- *  feel stuck if the overlay waited for it. */
+/** Local-only opening text so the overlay can show before the network calls land. */
 export function buildPlaceholderReport(bridge: Bridge, isTest: boolean): string {
   const lines = isTest
     ? [

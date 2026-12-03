@@ -1,20 +1,14 @@
 import type { ExtensionCommandContext, Theme, ThemeColor } from '@earendil-works/pi-coding-agent'
 
-/** Live report state shared with the overlay: readable text, replaceable
- *  while on screen, with a render hook the overlay owns. */
+/** Live report text: replaceable while on screen, render hook owned by the overlay. */
 export type LiveReport = {
   readonly markdown: string
   set(next: string): void
-  /** Called by the overlay once — and cleared again when it closes, so a
-   *  late arriving response cannot poke a component that is already gone. */
+  /** Bound by the overlay, cleared on close — late responses then no-op. */
   bind(render: (() => void) | undefined): void
 }
 
-/**
- * Report text that can be replaced while the overlay is already on screen,
- * so the balance round-trip does not have to be awaited before showing
- * anything.
- */
+/** Live report state — replaced in place so the overlay need not await it. */
 export function createLiveReport(initial: string): LiveReport {
   let markdown = initial
   let requestRender: (() => void) | undefined
@@ -27,8 +21,7 @@ export function createLiveReport(initial: string): LiveReport {
       markdown = next
       requestRender?.()
     },
-    /** Called by the overlay once — and cleared again when it closes, so a
-     *  late arriving response cannot poke a component that is already gone. */
+    /** Bound by the overlay, cleared on close — late responses then no-op. */
     bind(render: (() => void) | undefined) {
       requestRender = render
     },
@@ -76,12 +69,8 @@ function wrapSpans(spans: Span[], width: number, indent: string, theme: Theme): 
   return lines.length > 0 ? lines : ['']
 }
 
-/**
- * Colour a value word by word — never inside a word, so that "−$2.14" survives
- * wrapping in one piece. Money is highlighted, and `backticks` mark a value
- * worth picking out (the license type), which keeps the decision in the report
- * text instead of teaching the renderer about content.
- */
+/** Word-by-word colours: money green, `code` bold — so "−$2.14" survives
+ *  wrapping intact and content decisions stay in the report text. */
 function valueSpans(text: string, color: ThemeColor): Span[] {
   return text
     .split(/\s+/)
@@ -94,11 +83,8 @@ function valueSpans(text: string, color: ThemeColor): Span[] {
     })
 }
 
-/**
- * Render one line of the report's markdown subset — `**Label:** value`,
- * whole-line `*italics*` for hints, `- ` bullets and `` `code` `` — giving
- * labels, values and amounts distinct colours.
- */
+/** One rendered line of the report's markdown subset: `**Label:** value`,
+ *  `*hint*` lines, `- ` bullets, plain text. */
 function renderReportLine(raw: string, width: number, theme: Theme): string[] {
   const plain = raw
   if (!plain.trim()) return ['']

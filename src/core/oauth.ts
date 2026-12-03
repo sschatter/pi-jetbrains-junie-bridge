@@ -1,7 +1,4 @@
-/**
- * JetBrains Junie OAuth PKCE flow — platform-agnostic: pure Node plus the
- * two port types below. pi.ts adapts these to pi's OAuth interface.
- */
+/** JetBrains Junie PKCE flow — pi-agnostic; pi.ts adapts the two port types. */
 
 import { createServer } from 'node:http'
 import { randomBytes, createHash } from 'node:crypto'
@@ -131,10 +128,7 @@ async function exchangeCodeForToken(code: string, codeVerifier: string, redirect
   return (await res.json()) as TokenResponse
 }
 
-/**
- * Run the full PKCE login: local callback server, browser authorization,
- * code-for-token exchange.
- */
+/** Full PKCE login: callback server, browser authorization, token exchange. */
 export async function junieLogin(handle: LoginHandle): Promise<Credentials> {
   const pkce = generatePKCE()
   const authState = randomBytes(16).toString('hex')
@@ -166,7 +160,7 @@ export async function junieLogin(handle: LoginHandle): Promise<Credentials> {
   }
 }
 
-/** Refresh an expired access token with the refresh token. */
+/** Refresh an expired access token. */
 export async function junieRefreshToken(credentials: Credentials): Promise<Credentials> {
   const body = new URLSearchParams({
     grant_type: 'refresh_token',
