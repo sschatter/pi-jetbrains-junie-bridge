@@ -77,12 +77,12 @@ describe('buildProviderModels thinking levels', () => {
   const cases = [
     {
       family: 'openai',
-      why: 'openai accepts reasoning_effort none, so "off" disables reasoning',
+      why: 'openai accepts reasoning_effort none, so off disables reasoning',
       off: 'none',
     },
     {
       family: 'grok',
-      why: 'grok rejects reasoning_effort none, so "off" is disabled',
+      why: 'grok rejects reasoning_effort none, so off is disabled',
       off: null,
     },
   ]
@@ -92,10 +92,44 @@ describe('buildProviderModels thinking levels', () => {
     expect(models.map((m) => [m.id, m.thinkingLevelMap?.off] as const)).toEqual(models.map((m) => [m.id, off] as const))
   })
 
-  it('leaves claude and gemini without a thinking level map setting it to default instead', () => {
-    const models = [...buildProviderModels('claude', PORT), ...buildProviderModels('gemini', PORT)]
+  const claudeOffCases = [
+    { id: 'claude-sonnet-5', off: undefined, why: 'supports disabling thinking' },
+    { id: 'claude-opus-5', off: undefined, why: 'supports disabling thinking' },
+    { id: 'claude-haiku-5-5', off: undefined, why: 'supports disabling thinking' },
+    { id: 'claude-fable-5-1', off: null, why: 'fable rejects disabling thinking' },
+    { id: 'claude-fable-5-2', off: null, why: 'fable rejects disabling thinking' },
+    { id: 'claude-sonnet-5-5', off: null, why: 'sonnet 5.5 rejects disabling thinking' },
+    { id: 'claude-opus-5-5', off: null, why: 'opus 5.5 rejects disabling thinking' },
+  ]
+  it.each(claudeOffCases)('maps off to $off on $id', ({ id, off }) => {
+    const models = buildProviderModels('claude', PORT)
+    const model = models.find((m) => m.id === id)
 
-    expect(models.every((m) => m.thinkingLevelMap === undefined)).toBe(true)
+    expect(model?.thinkingLevelMap?.off).toBe(off)
+  })
+
+  it('exposes xhigh on openai and grok, omitting max', () => {
+    const models = [...buildProviderModels('openai', PORT), ...buildProviderModels('grok', PORT)]
+
+    expect(models.map((m) => [m.id, m.thinkingLevelMap?.xhigh, m.thinkingLevelMap?.max] as const)).toEqual(
+      models.map((m) => [m.id, 'xhigh', undefined] as const),
+    )
+  })
+
+  it('exposes xhigh and max on all claude models', () => {
+    const models = buildProviderModels('claude', PORT)
+
+    expect(models.map((m) => [m.id, m.thinkingLevelMap?.xhigh, m.thinkingLevelMap?.max] as const)).toEqual(
+      models.map((m) => [m.id, 'xhigh', 'max'] as const),
+    )
+  })
+
+  it('leaves gemini without a thinking level map setting it to default instead', () => {
+    const models = buildProviderModels('gemini', PORT)
+
+    expect(models.map((m) => [m.id, m.thinkingLevelMap] as const)).toEqual(
+      models.map((m) => [m.id, undefined] as const),
+    )
   })
 })
 

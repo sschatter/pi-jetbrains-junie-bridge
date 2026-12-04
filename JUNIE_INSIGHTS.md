@@ -274,8 +274,8 @@ Pi natively supports the Responses API (`api: "openai-responses"` in `pi-ai`), s
 bridge:
 
 1. Registers OpenAI models with `api: "openai-responses"`, `reasoning: true`, and a
-   `thinkingLevelMap` mapping Pi's thinking levels to the `ReasoningEffort` values (`off → none`, `xhigh`/`max → xhigh`;
-   `minimal/low/medium/high` pass through).
+   `thinkingLevelMap` exposing `xhigh` and mapping `off → none` (passing
+   `minimal/low/medium/high` through; `max` is omitted as the backend tops out at `xhigh`).
    See `buildProviderModels` in `src/core/models.ts`.
 2. Adds a `/v1/responses` route (`handleResponses` in `src/core/server.ts`) that forwards
    to the ingrazzio `/v1/responses` endpoint using the same OpenAI headers. The payload

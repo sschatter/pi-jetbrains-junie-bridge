@@ -22,16 +22,10 @@ type GrazieModel = {
   thinkingLevelMap?: ThinkingLevelMap
 }
 
-// `reasoning.effort` is only accepted on the OpenAI Responses API. Grok rejects
-// `none`, so off is unsupported there rather than mapped.
+// OpenAI Responses API exposes xhigh natively and maps off to none.
 const OPEN_AI_THINKING: ThinkingLevelMap = {
   off: 'none',
-  minimal: 'minimal',
-  low: 'low',
-  medium: 'medium',
-  high: 'high',
   xhigh: 'xhigh',
-  max: 'xhigh',
 }
 
 const GROK_THINKING: ThinkingLevelMap = {
@@ -39,17 +33,41 @@ const GROK_THINKING: ThinkingLevelMap = {
   off: null,
 }
 
+// Anthropic natively supports xhigh and max on Claude 5.
+const CLAUDE_THINKING: ThinkingLevelMap = {
+  xhigh: 'xhigh',
+  max: 'max',
+}
+
+// Fable requires thinking; off is unsupported upstream.
+const CLAUDE_FABLE_THINKING: ThinkingLevelMap = {
+  ...CLAUDE_THINKING,
+  off: null,
+}
+
+// Claude 5.5 models reject off and minimal upstream.
+const CLAUDE_5_5_THINKING: ThinkingLevelMap = {
+  ...CLAUDE_THINKING,
+  off: null,
+  minimal: null,
+}
+
+const CLAUDE_HAIKU_5_5_THINKING: ThinkingLevelMap = {
+  ...CLAUDE_THINKING,
+  minimal: null,
+}
+
 // all known models -- prettier turned off to prevent multi-line formatting here which looks awkward
 // prettier-ignore
 const GRAZIE_MODELS: GrazieModel[] = [
   // Anthropic: passthrough via ingrazzio-cloud-prod /v1/messages
-  { id: 'claude-sonnet-5', reasoning: true, contextWindow: 1000000, maxTokens: 128000 },
-  { id: 'claude-sonnet-5-5', reasoning: true, contextWindow: 1000000, maxTokens: 128000 },
-  { id: 'claude-haiku-5-5', reasoning: true, contextWindow: 1000000, maxTokens: 64000 },
-  { id: 'claude-opus-5', reasoning: true, contextWindow: 1000000, maxTokens: 128000 },
-  { id: 'claude-opus-5-5', reasoning: true, contextWindow: 1000000, maxTokens: 128000 },
-  { id: 'claude-fable-5-1', reasoning: true, contextWindow: 1000000, maxTokens: 128000 },
-  { id: 'claude-fable-5-2', reasoning: true, contextWindow: 1000000, maxTokens: 128000 },
+  { id: 'claude-sonnet-5', reasoning: true, contextWindow: 1000000, maxTokens: 128000, thinkingLevelMap: CLAUDE_THINKING },
+  { id: 'claude-sonnet-5-5', reasoning: true, contextWindow: 1000000, maxTokens: 128000, thinkingLevelMap: CLAUDE_5_5_THINKING },
+  { id: 'claude-haiku-5-5', reasoning: true, contextWindow: 1000000, maxTokens: 64000, thinkingLevelMap: CLAUDE_HAIKU_5_5_THINKING },
+  { id: 'claude-opus-5', reasoning: true, contextWindow: 1000000, maxTokens: 128000, thinkingLevelMap: CLAUDE_THINKING },
+  { id: 'claude-opus-5-5', reasoning: true, contextWindow: 1000000, maxTokens: 128000, thinkingLevelMap: CLAUDE_5_5_THINKING },
+  { id: 'claude-fable-5-1', reasoning: true, contextWindow: 1000000, maxTokens: 128000, thinkingLevelMap: CLAUDE_FABLE_THINKING },
+  { id: 'claude-fable-5-2', reasoning: true, contextWindow: 1000000, maxTokens: 128000, thinkingLevelMap: CLAUDE_FABLE_THINKING },
 
   // OpenAI: passthrough via ingrazzio-cloud-prod /v1/responses (OpenAI Responses API)
   { id: 'openai-gpt-5-6-luna', upstreamId: 'gpt-5.6-luna', reasoning: true, contextWindow: 1000000, maxTokens: 32768, thinkingLevelMap: OPEN_AI_THINKING },
