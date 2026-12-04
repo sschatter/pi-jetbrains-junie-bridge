@@ -5,7 +5,7 @@
 
 import { z } from 'zod'
 import { extractErrorMessage, upstreamErrorDetail } from './errors'
-import { KNOWN_GRAZIE_MODELS } from './models'
+import { KNOWN_GRAZIE_MODELS, resolveUpstreamModelId } from './models'
 
 export const UPSTREAM_BASE = 'https://ingrazzio-cloud-prod.labs.jb.gg'
 export const AUTH_TEST_ENDPOINT = `${UPSTREAM_BASE}/auth/test`
@@ -13,24 +13,6 @@ const BALANCE_TIMEOUT_MS = 8000
 const TEST_TIMEOUT_MS = 30_000
 const GOOGLE_PROJECT = 'jetbrains-grazie'
 const GRAZIE_AGENT = '{"name":"junie:cli","version":"26.11.4"}'
-
-const OPENAI_MODEL_MAP: Headers = {
-  'openai-gpt-5-6-luna': 'gpt-5.6-luna',
-  'openai-gpt-5-6-terra': 'gpt-5.6-terra',
-  'openai-gpt-5-6-sol': 'gpt-5.6-sol',
-  'openai-gpt-6-astra': 'gpt-6-astra',
-  'openai-gpt-6-luna': 'gpt-6-luna',
-  'openai-gpt-6-sol': 'gpt-6-sol',
-  'openai-gpt-6-1-sol': 'gpt-6.1-sol',
-  'openai-gpt-6-1-terra': 'gpt-6.1-terra',
-}
-
-// xAI models: same OpenAI Responses API surface, but the Grazie backend needs
-// X-LLM-Model: grok to route them (see grokHeaders below).
-const GROK_MODEL_MAP: Headers = {
-  'grok-4-6': 'grok-4.6',
-  'grok-4-7': 'grok-4.7',
-}
 
 type Headers = Record<string, string>
 type JsonRecord = Record<string, unknown>
@@ -105,10 +87,6 @@ export async function probeAllModels(authHeader: string, timeoutMs: number = TES
   const started = Date.now()
   const results = await Promise.all(KNOWN_GRAZIE_MODELS.map((m) => probeModel(m, authHeader, timeoutMs)))
   return { totalMs: Date.now() - started, results }
-}
-
-function resolveOpenAIModelId(modelId: string) {
-  return OPENAI_MODEL_MAP[modelId] ?? GROK_MODEL_MAP[modelId] ?? modelId
 }
 
 function isOpenAIModel(id: string) {
@@ -220,7 +198,7 @@ function sanitizeResponses(payload: ModelPayload): JsonRecord {
   for (const [k, v] of Object.entries(payload)) {
     if (RESPONSES_ALLOWED.has(k)) safe[k] = v
   }
-  safe.model = resolveOpenAIModelId(payload.model)
+  safe.model = resolveUpstreamModelId(payload.model)
   return safe
 }
 
@@ -291,7 +269,7 @@ const TEST_ROUTES: Record<ModelFamily, ModelRoute> = {
     url: () => `${UPSTREAM_BASE}${RESPONSES_ENDPOINT}`,
     headers: (authHeader, model) => (isGrokModel(model) ? grokHeaders(authHeader) : openaiHeaders(authHeader)),
     body: (model) => ({
-      model: resolveOpenAIModelId(model),
+      model: resolveUpstreamModelId(model),
       input: [{ role: 'user', content: TEST_PROMPT }],
       max_output_tokens: 16,
     }),
