@@ -117,6 +117,8 @@ src/
   pi.ts                plugin wiring: provider registration, OAuth adapter,
                        status line, event handlers, /junie command
   core/
+    errors.ts          shared failure text: cause-chain messages, upstream
+                       error bodies, and Result for fallible calls; no I/O
     server.ts          the proxy's HTTP surface: routing, auth guard, JSON/SSE
                        piping, error rendering; no Grazie knowledge
     grazie-api.ts      the Junie/Grazie client: model-ID mapping, per-family
@@ -134,9 +136,9 @@ src/
                        live-updating report state
 ```
 
-The `core/` modules have no runtime dependency on pi: they talk to plain Node
-HTTP and take their environment (port, credentials, callbacks) as explicit
-parameters. At most they borrow pi's types to describe what they produce
+The `core/` modules have no runtime dependency on pi. They take their
+environment (port, credentials, callbacks) as explicit parameters; `errors.ts`
+does not do I/O at all. At most they borrow pi's types to describe what they produce
 (`models.ts` returns pi's `ProviderModelConfig[]`); types vanish at runtime,
 so the modules still load and test standalone. `pi.ts` is the only file that
 touches pi's extension API and translates between the two.
