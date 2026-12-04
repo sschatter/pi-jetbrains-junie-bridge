@@ -406,6 +406,29 @@ describe('/junie command dispatch', () => {
     expect(writes.join('')).toBe('report-markdown\n')
     expect(vi.mocked(showOverlay)).not.toHaveBeenCalled()
   })
+
+  it('updates the balance status line after /junie completes in UI mode', async () => {
+    running = await startExtension()
+    balanceAnswers({ ok: true, credits: DOLLAR }, { ok: true, credits: DOLLAR - 15_000 })
+    const ctx = createFakeCtx({ model: junieModel, hasUI: true, statuses: running.statuses, apiKey: 'k' })
+    running.fire({ type: 'session_start', reason: 'startup' }, ctx)
+    await vi.waitFor(() => expect(running!.statuses.get('junie')).toBe('Junie: $1.00 left · −$0.00 this session'))
+
+    await running.pi.commands.get('junie')!.handler(undefined, ctx)
+
+    await vi.waitFor(() => expect(running!.statuses.get('junie')).toBe('Junie: $0.85 left · −$0.15 this session'))
+    expect(running.statuses.get('junie')).toBe('Junie: $0.85 left · −$0.15 this session')
+  })
+
+  it('does not update the status line after /junie with a non-Junie model', async () => {
+    running = await startExtension()
+    const ctx = createFakeCtx({ model: otherModel, hasUI: true, statuses: running.statuses })
+
+    await running.pi.commands.get('junie')!.handler(undefined, ctx)
+
+    expect(running.statuses.get('junie')).toBeUndefined()
+    expect(vi.mocked(fetchBalance)).not.toHaveBeenCalled()
+  })
 })
 
 describe('bridge.getApiKey wiring', () => {
