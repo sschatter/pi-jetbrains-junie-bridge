@@ -19,9 +19,9 @@ Once authenticated, run `/model` to select a model provided by the junie bridge.
 
 - **OAuth login**: browser-based JetBrains authentication with automatic token refresh
 - **Balance tracking**: session cost and remaining balance shown in Pi's status line (see footer) while a Junie model is selected
-  ![Screnshot showcasing balance tracking](./docs/balance_tracking.png)
+  ![Screenshot showcasing balance tracking](./docs/balance_tracking.png)
 - **`/junie` command**: check proxy status, balance, and available models from within Pi; `/junie test` probes every model with a minimal live prompt (costs a few credits)
-  ![Screnshot showcasing the `junie` command](./docs/junie_command.png)
+  ![Screenshot showcasing the `junie` command](./docs/junie_command.png)
 - **Automatic context compaction**: when a conversation outgrows the model's context
   window, Pi compacts it and retries instead of failing. This works out of the box for
   all four model families: the bridge passes the backend's original overflow error
@@ -50,9 +50,11 @@ The list below is mostly in sync with the models Junie itself offers, as publish
 - `openai-gpt-5-6-terra`
 - `openai-gpt-5-6-sol`
 - `openai-gpt-6-astra`
+- `openai-gpt-6-2-astra`
 - `openai-gpt-6-luna`
 - `openai-gpt-6-sol`
 - `openai-gpt-6-1-sol`
+- `openai-gpt-6-2-sol`
 - `openai-gpt-6-1-terra`
 
 **xAI:**
