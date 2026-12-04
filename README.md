@@ -5,7 +5,10 @@ A [Pi](https://pi.dev/) extension that lets you use [JetBrains Junie](https://ju
 ## Install
 
 ```bash
+# from npm
 pi install npm:pi-jetbrains-junie-bridge
+# from github
+pi install git:github.com/sschatter/pi-jetbrains-junie-bridge
 ```
 
 Then inside `pi` run the `/login` command. Select `Use a subscription` and then `JetBrains Junie` to authenticate.
