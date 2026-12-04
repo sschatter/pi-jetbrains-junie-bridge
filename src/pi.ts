@@ -116,7 +116,7 @@ export default async function (pi: ExtensionAPI) {
       }
 
       const report = createLiveReport(buildPlaceholderReport(bridge, isTest))
-      void pending.then((markdown) => report.set(markdown))
+      void pending.then((markdown) => report.set(markdown)).finally(() => void syncStatus(ctx))
 
       await showOverlay(ctx, report)
     },
