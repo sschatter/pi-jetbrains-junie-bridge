@@ -3,6 +3,8 @@
  * Forwarders throw UnsupportedModelError for wrong-family models.
  */
 
+import { z } from 'zod'
+import { extractErrorMessage, upstreamErrorDetail } from './errors'
 import { KNOWN_GRAZIE_MODELS } from './models'
 
 export const UPSTREAM_BASE = 'https://ingrazzio-cloud-prod.labs.jb.gg'
@@ -103,19 +105,6 @@ export async function probeAllModels(authHeader: string, timeoutMs: number = TES
   const started = Date.now()
   const results = await Promise.all(KNOWN_GRAZIE_MODELS.map((m) => probeModel(m, authHeader, timeoutMs)))
   return { totalMs: Date.now() - started, results }
-}
-
-export function extractErrorMessage(e: unknown): string {
-  const err = e as Error & { cause?: Error & { code?: string; cause?: Error } }
-  const parts: string[] = [err?.message ?? String(e)]
-  const cause = err?.cause
-  if (cause) {
-    parts.push(cause.message ?? String(cause))
-    if (cause.code) parts.push(`code=${cause.code}`)
-    const inner = cause.cause
-    if (inner) parts.push(inner.message ?? String(inner))
-  }
-  return parts.filter(Boolean).join(' — ')
 }
 
 function resolveOpenAIModelId(modelId: string) {
@@ -245,14 +234,15 @@ function sanitizeAnthropic(payload: ModelPayload): JsonRecord {
   return safe
 }
 
+const systemBlockSchema = z.looseObject({
+  cache_control: z.object({ type: z.unknown().optional() }),
+})
+
 function sanitizeSystem(system: unknown): unknown {
   if (!Array.isArray(system)) return system
-  return (system as unknown[]).map((block) => {
-    if (typeof block !== 'object' || block === null || !('cache_control' in (block as JsonRecord))) return block
-    const { cache_control, ...rest } = block as JsonRecord & { cache_control: unknown }
-    if (typeof cache_control !== 'object' || cache_control === null) return block
-    const cc = cache_control as JsonRecord
-    return { ...rest, cache_control: { type: cc['type'] } }
+  return system.map((block: unknown) => {
+    const parsed = systemBlockSchema.safeParse(block)
+    return parsed.success ? parsed.data : block
   })
 }
 
@@ -324,14 +314,7 @@ async function probeModel(modelId: string, authHeader: string, timeoutMs: number
     })
     const latencyMs = Date.now() - started
     if (!res.ok) {
-      const text = (await res.text().catch(() => '')).trim()
-      let detail = text.slice(0, 200)
-      try {
-        const errorDetails = JSON.parse(text) as { message: string }
-        detail = errorDetails?.message ?? detail
-      } catch {
-        /* not JSON */
-      }
+      const detail = upstreamErrorDetail(await res.text())
       return { id: modelId, ok: false, status: res.status, latencyMs, error: detail || `HTTP ${res.status}` }
     }
     return { id: modelId, ok: true, status: res.status, latencyMs }

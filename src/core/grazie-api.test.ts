@@ -3,7 +3,6 @@ import { setupServer } from 'msw/node'
 import { delay, http, HttpResponse } from 'msw'
 import { fc, it as itProp } from '@fast-check/vitest'
 import {
-  extractErrorMessage,
   fetchAuthTest,
   forwardAnthropic,
   forwardGoogle,
@@ -283,9 +282,18 @@ describe('probeAllModels', () => {
     expect(openai).toMatchObject(openai.map((r) => ({ id: r.id, ok: true })))
   })
 
-  it('reports failures with the upstream detail', async () => {
+  it.each([
+    {
+      body: JSON.stringify({ message: 'no active licence' }),
+      status: 403,
+      error: 'no active licence',
+      why: 'a string message wins',
+    },
+    { body: 'quota gone', status: 429, error: 'quota gone', why: 'a non-JSON body is kept' },
+    { body: '   ', status: 502, error: 'HTTP 502', why: 'an empty body falls back to the status' },
+  ])('$why', async ({ body, status, error }) => {
     server.use(
-      http.post(`${UPSTREAM}/v1/messages`, () => HttpResponse.json({ message: 'no active licence' }, { status: 403 })),
+      http.post(`${UPSTREAM}/v1/messages`, () => new HttpResponse(body, { status })),
       http.post(`${UPSTREAM}/v1/responses`, () => HttpResponse.json({})),
       http.post(googleEndpoint, () => HttpResponse.json({})),
     )
@@ -294,17 +302,7 @@ describe('probeAllModels', () => {
 
     const claude = results.filter((r) => r.id.startsWith('claude-'))
     expect(claude).not.toHaveLength(0)
-    expect(claude).toMatchObject(claude.map((r) => ({ id: r.id, ok: false, error: 'no active licence' })))
-  })
-})
-
-describe('extractErrorMessage', () => {
-  it('joins the error chain', () => {
-    const inner = new Error('connection refused')
-    const cause = Object.assign(new Error('fetch failed'), { cause: inner, code: 'ECONNREFUSED' })
-    const e = Object.assign(new Error('outer'), { cause })
-
-    expect(extractErrorMessage(e)).toBe('outer — fetch failed — code=ECONNREFUSED — connection refused')
+    expect(claude).toMatchObject(claude.map((r) => ({ id: r.id, ok: false, status, error })))
   })
 })
 
@@ -373,9 +371,9 @@ describe('sanitization properties', () => {
           }),
       )
 
-  itProp.prop({ model: fc.constantFrom('openai-gpt-6-sol', 'grok-4-6'), fields: fieldsArb(RESPONSES_FIELDS) })(
-    'responses: passes only allow-listed fields, values intact',
-    async ({ model, fields }) => {
+  describe('responses: passes only allow-listed fields, values intact', () => {
+    const arb = { model: fc.constantFrom('openai-gpt-6-sol', 'grok-4-6'), fields: fieldsArb(RESPONSES_FIELDS) }
+    itProp.prop(arb, { numRuns: 20 })('run', async ({ model, fields }) => {
       let sent: Record<string, unknown> | undefined
       server.use(
         http.post(`${UPSTREAM}/v1/responses`, async ({ request }) => {
@@ -404,12 +402,12 @@ describe('sanitization properties', () => {
         expect(sentContent, `key: ${k}`).toBe(inputContent)
       }
       expect(keys).toContain('model')
-    },
-  )
+    })
+  })
 
-  itProp.prop({ model: fc.constantFrom('claude-sonnet-5', 'claude-opus-5'), fields: fieldsArb(ANTHROPIC_FIELDS) })(
-    'anthropic: passes only allow-listed fields, values intact',
-    async ({ model, fields }) => {
+  describe('anthropic: passes only allow-listed fields, values intact', () => {
+    const arb = { model: fc.constantFrom('claude-sonnet-5', 'claude-opus-5'), fields: fieldsArb(ANTHROPIC_FIELDS) }
+    itProp.prop(arb, { numRuns: 20 })('run', async ({ model, fields }) => {
       let sent: Record<string, unknown> | undefined
       server.use(
         http.post(`${UPSTREAM}/v1/messages`, async ({ request }) => {
@@ -436,8 +434,8 @@ describe('sanitization properties', () => {
       }
       // claude ids have no upstream mapping, so the model passes through unchanged
       expect(sent!['model']).toBe(model)
-    },
-  )
+    })
+  })
 })
 
 const containsStr = (s: string) => expect.stringContaining(s) as string

@@ -71,7 +71,12 @@ export default async function (pi: ExtensionAPI) {
     if (!snap.ok || statusToken !== token) return
     try {
       startBalance ??= snap.value.balanceLeft
-      const used = startBalance - snap.value.balanceLeft
+      let used = startBalance - snap.value.balanceLeft
+      // prevent weird effects when the balance goes up
+      if (used < 0) {
+        startBalance = snap.value.balanceLeft
+        used = 0
+      }
       const money = makeAmountFormatter(snap.value.balanceUnit)
       ctx.ui.setStatus('junie', `Junie: ${money(snap.value.balanceLeft)} left · −${money(used)} this session`)
     } catch {

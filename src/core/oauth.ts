@@ -2,6 +2,22 @@
 
 import { createServer } from 'node:http'
 import { randomBytes, createHash } from 'node:crypto'
+import { z } from 'zod'
+
+const tokenFields = {
+  access_token: z.string(),
+  expires_in: z.number(),
+}
+
+const issuedTokenSchema = z.object({
+  ...tokenFields,
+  refresh_token: z.string(),
+})
+
+const refreshedTokenSchema = z.object({
+  ...tokenFields,
+  refresh_token: z.string().optional(),
+})
 
 /** What the login flow needs from its host: show a URL, and a way to abort. */
 export type LoginHandle = {
@@ -34,15 +50,10 @@ export async function junieLogin(handle: LoginHandle): Promise<Credentials> {
 
     const tokenResponse = await exchangeCodeForToken(callback.code, pkce.codeVerifier, redirectUri)
 
-    const expiresIn = tokenResponse.expires_in
-    const expiresMs = expiresIn
-      ? Date.now() + expiresIn * 1000 - 60 * 1000 // 60s safety margin
-      : Date.now() + 3600 * 1000 // fallback 1h
-
     return {
       access: tokenResponse.access_token,
       refresh: tokenResponse.refresh_token,
-      expires: expiresMs,
+      expires: expiresAt(tokenResponse.expires_in),
     }
   } finally {
     server.close()
@@ -64,16 +75,12 @@ export async function junieRefreshToken(credentials: Credentials, signal?: Abort
   })
   if (!res.ok) throw new Error(`Token refresh failed: ${res.status} ${await res.text()}`)
 
-  // TODO: validate data, maybe with zod?
-  const data = (await res.json()) as TokenResponse
-
-  const expiresIn = data.expires_in
-  const expiresMs = expiresIn ? Date.now() + expiresIn * 1000 - 60 * 1000 : Date.now() + 3600 * 1000
+  const data = readToken(await res.json(), refreshedTokenSchema)
 
   return {
     access: data.access_token,
     refresh: data.refresh_token ?? credentials.refresh,
-    expires: expiresMs,
+    expires: expiresAt(data.expires_in),
   }
 }
 
@@ -106,7 +113,7 @@ async function startCallbackServer(signal?: AbortSignal) {
   // internal once('listening') listener, so the 20-port range can legitimately
   // exceed Node's default 10-listener warning.
   const server = createServer((req, res) => {
-    const url = new URL(req.url ?? '/', 'http://localhost')
+    const url = new URL(req.url!, 'http://localhost')
     const code = url.searchParams.get('code')
     const reqState = url.searchParams.get('state')
     const error = url.searchParams.get('error') ?? url.searchParams.get('error_description')
@@ -173,12 +180,6 @@ function buildAuthUrl(port: number, codeChallenge: string, authState: string) {
   return `${OAUTH.loginInitialUrl}?client_id=${OAUTH.clientId}&scope=${encodeURIComponent(OAUTH.scopes)}&state=${authState}&code_challenge=${codeChallenge}&redirect_uri=${encodeURIComponent(redirectUri)}`
 }
 
-type TokenResponse = {
-  access_token: string
-  refresh_token: string
-  expires_in?: number
-}
-
 async function exchangeCodeForToken(code: string, codeVerifier: string, redirectUri: string) {
   const body = new URLSearchParams({
     grant_type: 'authorization_code',
@@ -193,6 +194,15 @@ async function exchangeCodeForToken(code: string, codeVerifier: string, redirect
     body,
   })
   if (!res.ok) throw new Error(`Token exchange failed: ${res.status} ${await res.text()}`)
-  // TODO: verify the response - maybe with zod?
-  return (await res.json()) as TokenResponse
+  return readToken(await res.json(), issuedTokenSchema)
+}
+
+function readToken<T>(data: unknown, schema: z.ZodType<T>): T {
+  const parsed = schema.safeParse(data)
+  if (!parsed.success) throw new Error(`Malformed token response:\n${z.prettifyError(parsed.error)}`)
+  return parsed.data
+}
+
+function expiresAt(expiresIn: number): number {
+  return Date.now() + expiresIn * 1000 - 60 * 1000
 }

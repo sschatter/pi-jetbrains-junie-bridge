@@ -203,14 +203,21 @@ describe('junieRefreshToken', () => {
   })
 
   it('keeps the stored refresh token when upstream omits it', async () => {
-    server.use(http.post(TOKEN_ENDPOINT, () => HttpResponse.json({ access_token: 'new-access' })))
+    server.use(http.post(TOKEN_ENDPOINT, () => HttpResponse.json({ access_token: 'new-access', expires_in: 3600 })))
 
     const creds = await junieRefreshToken(expired)
 
     expect(creds.access).toBe('new-access')
     expect(creds.refresh).toBe('stored-refresh')
-    // expires_in absent: falls back to the 1h default from now
-    expect(creds.expires).toBeGreaterThan(Date.now() + 3500 * 1000)
+    expect(creds.expires).toBeGreaterThan(Date.now())
+  })
+
+  it('rejects a token response without expires_in', async () => {
+    server.use(
+      http.post(TOKEN_ENDPOINT, () => HttpResponse.json({ access_token: 'new-access', refresh_token: 'new-refresh' })),
+    )
+
+    await expect(junieRefreshToken(expired)).rejects.toThrow(/^Malformed token response:/)
   })
 
   it('throws with the upstream detail on failure', async () => {

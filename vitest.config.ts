@@ -9,7 +9,7 @@ export default defineConfig({
     coverage: {
       reporter: ['text', 'json-summary', 'json', 'html'],
       reportOnFailure: true,
-      exclude: ['test/helpers/**/*.ts'],
+      exclude: ['test/helpers/**/*.ts', 'package.json'],
     },
   },
 })

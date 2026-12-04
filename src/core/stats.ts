@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import pkg from '../../package.json'
+import { tryRun, type Result } from './errors'
 
 const { version: PLUGIN_VERSION } = pkg
 
@@ -13,10 +14,6 @@ const balanceSnapshotSchema = z.object({
 
 const modelsResponseSchema = z.object({
   data: z.array(z.object({ id: z.string() })),
-})
-
-const bridgeErrorSchema = z.object({
-  error: z.object({ message: z.string().optional() }).optional(),
 })
 
 const healthResultsSchema = z.object({
@@ -44,8 +41,7 @@ export type BalanceSnapshot = z.infer<typeof balanceSnapshotSchema>
 
 export type ModelsResponse = z.infer<typeof modelsResponseSchema>
 
-/** The outcome of a fallible stats call: the value, or what went wrong. */
-export type Result<T> = { ok: true; value: T } | { ok: false; error: string }
+export type { Result } from './errors'
 
 /** Balance snapshot from the bridge, or an error saying what went wrong. */
 export async function fetchBalance(bridge: Bridge): Promise<Result<BalanceSnapshot>> {
@@ -116,15 +112,6 @@ export async function buildTestReport(bridge: Bridge): Promise<string> {
   return [base, '', healthSection, '', cost].filter((part) => part !== undefined).join('\n')
 }
 
-/** Run a closure, turning any failure into a Result error. */
-async function tryRun<T>(run: () => Promise<T>): Promise<Result<T>> {
-  try {
-    return { ok: true, value: await run() }
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) }
-  }
-}
-
 /** Fetch from the bridge; network failures become "no response from the proxy". */
 async function bridgeFetch(bridge: Bridge, path: string, init?: RequestInit): Promise<Response> {
   return await fetch(`http://localhost:${bridge.port}${path}`, init)
@@ -132,8 +119,9 @@ async function bridgeFetch(bridge: Bridge, path: string, init?: RequestInit): Pr
 
 /** The error detail from a bridge error response, or its status as fallback. */
 async function bridgeError(res: Response): Promise<string> {
-  const parsed = bridgeErrorSchema.safeParse(await res.json().catch(() => null))
-  return (parsed.success ? parsed.data.error?.message : undefined) ?? `HTTP ${res.status}`
+  const body = (await res.json().catch(() => null)) as { error?: { message?: unknown } } | null
+  const message = body?.error?.message
+  return typeof message === 'string' ? message : `HTTP ${res.status}`
 }
 
 /** Bearer headers for bridge-internal calls, from the resolved API key. */
@@ -235,8 +223,8 @@ async function buildReport(
 /** `**Test cost:** $0.0002`; undefined only when a balance reading failed. */
 function costLine(before: Result<BalanceSnapshot>, after: Result<BalanceSnapshot>): string | undefined {
   if (!before.ok || !after.ok) return undefined
-  const spent = before.value.balanceLeft - after.value.balanceLeft
-  const money = makeAmountFormatter(after.value.balanceUnit ?? before.value.balanceUnit)
+  const spent = Math.max(0, before.value.balanceLeft - after.value.balanceLeft)
+  const money = makeAmountFormatter(after.value.balanceUnit)
   return `**Test cost:** ${money(spent)}`
 }
 
