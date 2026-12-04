@@ -6,7 +6,8 @@ Currently available models are also always found here: https://llm24.net/llm/jun
 
 ## Source of Truth
 
-The Junie GitHub repo (https://github.com/JetBrains/junie) is **only an installer/distribution repo** — it contains shell scripts and agent registry JSON, not the actual application source code.
+The Junie GitHub repo (https://github.com/JetBrains/junie) is **only an installer/distribution repo** — it contains
+shell scripts and agent registry JSON, not the actual application source code.
 
 The real source is in the **compiled JAR** inside the Junie app bundle:
 
@@ -20,7 +21,8 @@ Alternatively, download the release ZIP directly:
 https://github.com/JetBrains/junie/releases/download/<version>/junie-release-<version>-macos-aarch64.zip
 ```
 
-The npm package `jetbrains-junie` on npm contains a `postinstall.js` that downloads this ZIP. The `junieVersion` field in its `package.json` gives the current version.
+The npm package `jetbrains-junie` on npm contains a `postinstall.js` that downloads this ZIP. The `junieVersion` field
+in its `package.json` gives the current version.
 
 ## How to Extract Model IDs
 
@@ -55,7 +57,7 @@ This yields two strings: the agent name (`junie:cli`) and the version number.
 ## Key Classes
 
 | What                             | Class path                                                                      |
-| -------------------------------- | ------------------------------------------------------------------------------- |
+|----------------------------------|---------------------------------------------------------------------------------|
 | All model definitions            | `com/intellij/ml/llm/matterhorn/llm/LLM.class`                                  |
 | Anthropic profile IDs            | `ai/grazie/model/llm/profile/AnthropicProfileIDs.class`                         |
 | Version + agent name             | `com/intellij/ml/llm/matterhorn/ej/app/cli/standalone/cli/JunieProjectKt.class` |
@@ -68,7 +70,7 @@ This yields two strings: the agent name (`junie:cli`) and the version number.
 These are set in `IngrazzioLLMAccessKt` and are the same for OpenAI and Anthropic requests (only `X-LLM-Model` differs):
 
 | Header                  | Value                                                                      |
-| ----------------------- | -------------------------------------------------------------------------- |
+|-------------------------|----------------------------------------------------------------------------|
 | `Grazie-Agent`          | `{"name":"junie:cli","version":"<version>"}`                               |
 | `X-LLM-Model`           | `openai` or `anthropic`                                                    |
 | `X-Keep-Path`           | `true`                                                                     |
@@ -82,7 +84,7 @@ These are set in `IngrazzioLLMAccessKt` and are the same for OpenAI and Anthropi
 Found in `com/jetbrains/junie/activation/services/JBALogin.class`:
 
 | Setting        | Value                                              |
-| -------------- | -------------------------------------------------- |
+|----------------|----------------------------------------------------|
 | Token endpoint | `https://oauth.account.jetbrains.com/oauth2/token` |
 | Login URL      | `https://junie.jetbrains.com/cli-auth`             |
 | Client ID      | `junie-cli`                                        |
@@ -91,15 +93,15 @@ Found in `com/jetbrains/junie/activation/services/JBALogin.class`:
 
 ## Provider Routing (X-LLM-Model + path)
 
-Two independent things decide where a request goes: the `X-LLM-Model` header
-(from `LlmProvider`, mapped in `IngrazzioLLMAccessKt`) and the request path
-(`LLMAccess$Companion.defaultPathForRequest`). Both must match, or the gateway
+Two independent things decide where a request goes: the `X-LLM-Model` header (from `LlmProvider`, mapped in
+`IngrazzioLLMAccessKt`) and the request path (`LLMAccess$Companion.defaultPathForRequest`). Both must match, or the
+gateway
 answers with an **empty 404** (as opposed to the textual
 `Model not found for tag: <id>`, which means the route was right but the model
 ID was wrong — a useful way to tell the two failure modes apart).
 
 | LlmProvider    | `X-LLM-Model`       | Path                                                                                                   | Works with OAuth? |
-| -------------- | ------------------- | ------------------------------------------------------------------------------------------------------ | ----------------- |
+|----------------|---------------------|--------------------------------------------------------------------------------------------------------|-------------------|
 | Anthropic      | `anthropic`         | `/v1/messages`                                                                                         | yes               |
 | OpenAI         | `openai`            | `/v1/responses` (or `/v1/chat/completions`)                                                            | yes               |
 | XAI            | `grok`              | `/v1/responses` **only**                                                                               | yes               |
@@ -153,7 +155,8 @@ Routes:
 - `/v1/messages` — Anthropic models
 - `/auth/test` — balance/auth check
 
-The full route list is defined in `LLMAccess$Companion` (and, with the `/v5/llm/<provider>/...` prefix, in `DirectProxyLLMAccess`):
+The full route list is defined in `LLMAccess$Companion` (and, with the `/v5/llm/<provider>/...` prefix, in
+`DirectProxyLLMAccess`):
 `/v1/audio/transcriptions`, `/v1/chat/completions`, `/v1/messages`, `/v1/responses`.
 
 ## Quota / Balance API
@@ -161,7 +164,12 @@ The full route list is defined in `LLMAccess$Companion` (and, with the `/v5/llm/
 `/auth/test` (used by the bridge for the status line) returns a single number:
 
 ```json
-{ "balanceLeft": 5030563.2205, "balanceUnit": "CREDITS", "licenseType": "AIPU", "active": true }
+{
+  "balanceLeft": 5030563.2205,
+  "balanceUnit": "CREDITS",
+  "licenseType": "AIPU",
+  "active": true
+}
 ```
 
 `licenseType` is worth showing — a fresh subscription can start on `TRIAL`
@@ -172,7 +180,7 @@ IntelliJ/Junie-in-IDE shows _more_ than that, and it does so through a different
 API: Grazie's **QuotaAPI**, not `/auth/test`. The relevant classes:
 
 | What                    | Where                                                                                                              |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------ |
+|-------------------------|--------------------------------------------------------------------------------------------------------------------|
 | API definitions (paths) | `ai/grazie/api/gateway/api/QuotaAPI.class` in `ml-llm/lib/modules/intellij.ml.llm.libraries.grazie.cloud.jar`      |
 | Client                  | `ai/grazie/api/gateway/client/api/QuotaAPIClient.class` (same jar)                                                 |
 | Response models         | `ai/grazie/quota/Quota.class`, `QuotaDetails`, `QuotaRefill`, `QuotaTariff` in `ej/lib/model-quota-jvm-*.jar`      |
@@ -204,7 +212,7 @@ entirely, so the bridge uses it.
 
 ## Keeping `/junie` Out of the Context Window
 
-`pi.sendMessage()` is _not_ UI-only: `convertToLlm` (pi's `core/messages`) turns
+`pi.sendMessage()` is not UI-only: `convertToLlm` (pi's `core/messages`) turns
 every `role: "custom"` message into a `user` message for the LLM, and the
 `display` flag only decides whether the TUI renders it. Status output sent that
 way ends up in the context window.
@@ -214,33 +222,20 @@ component, same idea as pi's own `summarize.ts` example) and only falls back to
 `pi.sendMessage()` when `ctx.hasUI` is false (RPC/print mode), where an overlay
 cannot be shown.
 
-Two constraints shaped the implementation:
+Implementation details:
 
-- **Do not import `@earendil-works/pi-tui`.** Its `Markdown`/`Text`/`Container`
-  components would be the obvious choice, but the package sits in pi's _nested_
-  `node_modules` and is not resolvable from an installed extension. The overlay
-  therefore renders plain strings itself (`renderReportLine` in `index.ts`) —
-  `Component` only requires `render(width): string[]` and `invalidate()`.
-- **The TUI does not clip a component to the terminal height.** A component
-  taller than the screen simply pushes the conversation out of view; there is no
-  built-in scrolling. The overlay therefore scrolls itself: it keeps an offset,
-  renders only `process.stdout.rows - 10` lines of the report, and redraws via
-  `tui.requestRender()` on ↑/↓, j/k and space.
-- **A held key arrives batched.** Key repeats come in faster than the TUI hands
-  over chunks, so one `handleInput` call can carry several presses. `scrollStep`
-  therefore sums every scroll key found in the chunk instead of matching the
-  whole string — otherwise holding ↑ crawls one line per chunk. Kitty key-_release_
-  events (event type 3) are skipped so they do not count a second time.
-
-The renderer styles per word (labels `accent`+bold, `$` amounts `success`,
-backticked values `warning`, hints dim italic), applying colours _after_
-wrapping so ANSI escapes never enter the width arithmetic.
-
-Closing the overlay (Esc) needs more than `data === "\x1b"`: with the Kitty keyboard
-protocol (iTerm2 negotiates it) Escape arrives as `CSI 27 u`, optionally with
-modifier and event-type fields, and xterm's modifyOtherKeys mode sends
-`CSI 27 ; <mod> ; 27 ~`. See `isCloseKey` in `index.ts`; the canonical logic is
-`matchesKey` in pi-tui's `keys.js`.
+- **Custom rendering:** The overlay renders plain strings directly (`renderReportLine`
+  in `src/ui/overlay.ts`) rather than using Pi's generic `Markdown` component so that
+  money amounts, `code` words, and labels receive distinct theme colors, and lines
+  can be windowed for scrolling.
+- **Viewport scrolling:** The TUI does not clip a component to the terminal height;
+  a component taller than the screen pushes the conversation out of view. The overlay
+  therefore manages its own offset, displays a slice of `process.stdout.rows - 10`
+  lines, and redraws via `tui.requestRender()`.
+- **Keybindings:** Input handling delegates to Pi's injected `keybindings.matches()`
+  (`tui.select.cancel`, `tui.select.confirm`, `tui.select.up/down/pageUp/pageDown`),
+  leaving terminal protocol differences (such as Kitty or xterm modifyOtherKeys)
+  to Pi.
 
 ## OpenAI: Responses API vs Chat Completions (reasoning effort)
 
@@ -257,15 +252,15 @@ Junie itself avoids this by sending OpenAI requests through the **OpenAI Respons
 API** (`/v1/responses`). The selection logic lives in:
 
 | What                                        | Class path                                                                                                  |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+|---------------------------------------------|-------------------------------------------------------------------------------------------------------------|
 | API selection (Responses vs ChatCompletion) | `com/intellij/ml/llm/matterhorn/llm/ModelParametersExKt` (`getOpenAIApi`, `getSupportedApi`)                |
 | Client factory                              | `com/intellij/ml/llm/matterhorn/core/llm/google/OpenAICompatibleClientProvider` (`getClient`)               |
 | Responses request/response                  | `com/intellij/ml/llm/matterhorn/core/llm/openai/responses/OpenAIResponsesClient` + `OpenAIResponsesRequest` |
 | Responses payload schema                    | `com/intellij/ml/llm/matterhorn/core/llm/openai/responses/schema/CreateResponsePayload`                     |
 
 `getOpenAIApi` prefers `Responses` for OpenAI models (unless `preferOpenAIChatAPI`
-is set and ChatCompletion is supported). The reasoning effort enum
-(`ReasoningEffort`) has the values: `minimal`, `low`, `medium`, `high`, `xhigh`, `none`.
+is set and ChatCompletion is supported). The reasoning effort enum (`ReasoningEffort`) has the values: `minimal`, `low`,
+`medium`, `high`, `xhigh`, `none`.
 
 `CreateResponsePayload` (the `/v1/responses` body) accepts these JSON fields:
 `model`, `input`, `instructions`, `metadata`, `tools`, `tool_choice`, `include`,
@@ -279,10 +274,10 @@ Pi natively supports the Responses API (`api: "openai-responses"` in `pi-ai`), s
 bridge:
 
 1. Registers OpenAI models with `api: "openai-responses"`, `reasoning: true`, and a
-   `thinkingLevelMap` mapping Pi's thinking levels to the `ReasoningEffort` values
-   (`off → none`, `xhigh`/`max → xhigh`; `minimal/low/medium/high` pass through).
-   See `buildProviderModels` in `lib/models.mjs`.
-2. Adds a `/v1/responses` route (`handleResponses` in `lib/server.mjs`) that forwards
+   `thinkingLevelMap` mapping Pi's thinking levels to the `ReasoningEffort` values (`off → none`, `xhigh`/`max → xhigh`;
+   `minimal/low/medium/high` pass through).
+   See `buildProviderModels` in `src/core/models.ts`.
+2. Adds a `/v1/responses` route (`handleResponses` in `src/core/server.ts`) that forwards
    to the ingrazzio `/v1/responses` endpoint using the same OpenAI headers. The payload
    is sanitized against `RESPONSES_ALLOWED` (fields Pi sends that the backend doesn't
    understand — e.g. `max_output_tokens`, `service_tier` — are dropped).
@@ -315,44 +310,8 @@ for m, vals in sorted(models.items()):
 "
 ```
 
-The integer values represent `[maxOutputTokens, maxContextTokens]`. When only one value appears, `maxOutputTokens` is null (uses provider default) and the single value is `maxContextTokens`.
-
-### Current capabilities (v3013.7)
-
-| Model                  | maxOutput | maxContext | Notes                                                   |
-| ---------------------- | --------- | ---------- | ------------------------------------------------------- |
-| `claude-sonnet-5`      | 128,000   | 1,000,000  |                                                         |
-| `claude-sonnet-4-6`    | 128,000   | 1,000,000  |                                                         |
-| `claude-opus-4-8`      | 128,000   | 1,000,000  |                                                         |
-| `claude-opus-5`        | 128,000   | 1,000,000  | maxOutput probed live; context assumed same as siblings |
-| `claude-opus-4-7`      | 128,000   | 1,000,000  |                                                         |
-| `claude-opus-4-6`      | 128,000   | 1,000,000  |                                                         |
-| `claude-fable-5`       | 128,000   | 1,000,000  |                                                         |
-| `claude-fable-5-1`     | 128,000   | 1,000,000  |                                                         |
-| `claude-haiku-4-5`     | 64,000    | 200,000    | Older model, smaller limits                             |
-| `openai-gpt-6-astra`   | null      | 1,000,000  |                                                         |
-| `openai-gpt-5-5`       | null      | 1,000,000  |                                                         |
-| `openai-gpt-5-4`       | null      | 1,000,000  |                                                         |
-| `openai-gpt-5-4-mini`  | null      | 1,000,000  |                                                         |
-| `openai-gpt-5-4-nano`  | null      | 1,000,000  |                                                         |
-| `openai-gpt-5-3-codex` | null      | 400,000    |                                                         |
-| `openai-gpt-5-2`       | null      | 400,000    |                                                         |
-| `openai-gpt-5-2-*`     | null      | 400,000    | mini, codex, pro variants                               |
-
-### Grok and Gemini capabilities (v3013.7)
-
-| Model                    | maxOutput | maxContext | in/out $ per 1M |
-| ------------------------ | --------- | ---------- | --------------- |
-| `grok-4.3`               | null      | 1,000,000  | 1.25 / 2.5      |
-| `grok-4.5`               | null      | 500,000    | 2.0 / 6.0       |
-| `grok-4.6`               | null      | 500,000    | 2.0 / 6.0       |
-| `gemini-3-flash-preview` | null      | 1,048,576  | 0.5 / 3.0       |
-| `gemini-3.1-pro-preview` | null      | 1,048,576  | 2.0 / 12.0      |
-| `gemini-3.1-flash-lite`  | null      | 1,048,576  | 0.25 / 1.5      |
-| `gemini-3.5-flash`       | null      | 1,048,576  | 1.5 / 9.0       |
-| `gemini-3.5-flash-lite`  | null      | 1,048,576  | 0.25 / 1.5      |
-| `gemini-3.7-flash`       | null      | 1,048,576  | 0.4 / 2.4       |
-| `gemini-3.8-flash`       | null      | 1,048,576  | 0.75 / 3.75     |
+The integer values represent `[maxOutputTokens, maxContextTokens]`. When only one value appears, `maxOutputTokens` is
+null (uses provider default) and the single value is `maxContextTokens`.
 
 Careful when reading `ModelCapabilities` from the bytecode: the **last two ints**
 before the `DefaultConstructorMarker` are Kotlin's synthetic default-argument
@@ -381,8 +340,8 @@ Junie CLI release — just probe the backend directly with a stored OAuth token:
   400 error names the real limit:
   `max_tokens: 9999999 > 128000, which is the maximum allowed number of output tokens for claude-opus-5`.
 - **What is `maxContextTokens`?** Overshoot the assumed window by ~30% with filler
-  text. The 400 names the real limit, and the request is **not billed** (see
-  _Context Overflow Errors_). Costs only the upload (a few MB).
+  text. The 400 names the real limit, and the request is **not billed** (see _Context Overflow Errors_). Costs only the
+  upload (a few MB).
 
 Guessing sibling IDs (`claude-opus-5-1`, `claude-haiku-5`, …) is free: 404s are not
 billed, so a quick sweep reveals everything that is already live.
@@ -390,29 +349,38 @@ The current list is also mirrored at https://llm24.net/llm/junie.txt.
 
 ## Model Routing
 
-- `openai-*` models → forwarded via the OpenAI **Responses API** (`/v1/responses`), model ID mapped (e.g. `openai-gpt-5-4` → `gpt-5.4`). This lets reasoning effort be combined with function tools (see the Responses API section above).
+- `openai-*` models → forwarded via the OpenAI **Responses API** (`/v1/responses`), model ID mapped (e.g.
+  `openai-gpt-5-4` → `gpt-5.4`). This lets reasoning effort be combined with function tools (see the Responses API
+  section above).
 - `claude-*` models → forwarded as Anthropic messages, model ID passed through as-is
-- `grok-*` models → same `/v1/responses` route as OpenAI but with `X-LLM-Model: grok`; ID mapped (`grok-4-5` → `grok-4.5`)
-- `gemini-*` models → Pi drives these with pi-ai's `google-generative-ai` API (the `@google/genai` SDK), pointed at the bridge's `/google/v1beta` baseUrl. `handleGoogle` rewrites `/google/v1beta/models/<id>:<method>` onto the Grazie Vertex path and passes body and response through unchanged. **Gemini IDs keep their dots** (`gemini-3.1-pro-preview`, not `gemini-3-1-…`): pi-ai decides between the Gemini 3 `thinkingLevel` API and the older `thinkingBudget` API by matching `/gemini-3(\.\d+)?-(pro|flash)/` against the model ID.
-- `junie-lite` → removed in CLI 26.11.4: the free Qwen route died and the replacement (GPT-6 Luna served as `junie-lite/gpt-6-luna`) still bills paid credits when reached with a subscription token.
+- `grok-*` models → same `/v1/responses` route as OpenAI but with `X-LLM-Model: grok`; ID mapped (`grok-4-5` →
+  `grok-4.5`)
+- `gemini-*` models → Pi drives these with pi-ai's `google-generative-ai` API (the `@google/genai` SDK), pointed at the
+  bridge's `/google/v1beta` baseUrl. `handleGoogle` rewrites `/google/v1beta/models/<id>:<method>` onto the Grazie
+  Vertex path and passes body and response through unchanged. **Gemini IDs keep their dots** (`gemini-3.1-pro-preview`,
+  not `gemini-3-1-…`): pi-ai decides between the Gemini 3 `thinkingLevel` API and the older `thinkingBudget` API by
+  matching `/gemini-3(\.\d+)?-(pro|flash)/` against the model ID.
+- `junie-lite` → removed in CLI 26.11.4: the free Qwen route died and the replacement (GPT-6 Luna served as
+  `junie-lite/gpt-6-luna`) still bills paid credits when reached with a subscription token.
 
 ## Context Overflow Errors
 
 Pi recovers from a blown context window by compacting the conversation and
 retrying, but only if it recognises the failure as an overflow. Detection is
 purely a regex match on the assistant message's `errorMessage`, against
-`OVERFLOW_PATTERNS` in [`packages/ai/src/utils/overflow.ts`](https://github.com/earendil-works/pi-mono/blob/main/packages/ai/src/utils/overflow.ts).
+`OVERFLOW_PATTERNS` in [
+`packages/ai/src/utils/overflow.ts`](https://github.com/earendil-works/pi-mono/blob/main/packages/ai/src/utils/overflow.ts).
 
 **The bridge needs no special handling here.** Grazie is a pure passthrough for
 these errors: it returns the upstream provider's original error body, and the
 bridge forwards it verbatim in `error.message` (`sendJson(res, upstream.status, …)`
-in every handler in `lib/server.mjs`). So the message Pi sees still contains the
+in every handler in `src/core/server.ts`). So the message Pi sees still contains the
 native provider phrasing that Pi already knows.
 
 Verified 2026-07-28 against the live backend, all four families:
 
 | Model                   | HTTP | Upstream error message                                                                   | Matching pi pattern                         |
-| ----------------------- | ---- | ---------------------------------------------------------------------------------------- | ------------------------------------------- |
+|-------------------------|------|------------------------------------------------------------------------------------------|---------------------------------------------|
 | `openai-gpt-5-2`        | 400  | `Your input exceeds the context window of this model.` (`code: context_length_exceeded`) | `/exceeds the context window/i`             |
 | `grok-4-5`              | 400  | `This model's maximum prompt length is 500000 but the request contains 700207 tokens.`   | `/maximum prompt length is \d+/i`           |
 | `claude-sonnet-4-6`     | 400  | `prompt is too long: 1300025 tokens > 1000000 maximum`                                   | `/prompt is too long/i`                     |
@@ -426,7 +394,7 @@ Two things worth remembering:
   400 costs 0 credits — confirmed by reading `/junie/balance` before and after all
   four probes (balance unchanged to the cent). This makes overflow a cheap probing
   tool, not something to avoid.
-- **The declared windows are exact.** The `contextWindow` values in `lib/models.mjs`
+- **The declared windows are exact.** The `contextWindow` values in `src/core/models.ts`
   match what the backend enforces (500k Grok, 1M Claude, 1048576 Gemini).
 
 If a future model family _does_ get wrapped in a Grazie-specific error envelope,
@@ -441,16 +409,18 @@ When updating to a new Junie CLI version:
 
 1. Download the new release ZIP or extract from npm package
 2. Extract the JAR and run the decompile commands above
-3. Compare model lists — add new models to `KNOWN_GRAZIE_MODELS` and `MODEL_METADATA` in `lib/models.mjs`
-4. For new OpenAI/Grok models, add the ID mapping to `OPENAI_MODEL_MAP` / `GROK_MODEL_MAP` in `lib/server.mjs` (Gemini IDs need no mapping — they are used verbatim)
-5. Update the `Grazie-Agent` version in `lib/server.mjs`
+3. Compare model lists — add new models to `GRAZIE_MODELS` in `src/core/models.ts`
+4. For new OpenAI/Grok models, add the ID mapping to `OPENAI_MODEL_MAP` / `GROK_MODEL_MAP` in `src/core/server.ts`
+   (Gemini IDs need no mapping — they are used verbatim)
+5. Update the `Grazie-Agent` version in `src/core/server.ts`
 6. Check if OAuth config or API endpoints changed (unlikely but worth verifying)
-7. Verify OpenAI models still use `api: "openai-responses"` and that `RESPONSES_ALLOWED` (in `lib/server.mjs`) still matches the upstream `CreateResponsePayload` schema
+7. Verify OpenAI models still use `api: "openai-responses"` and that `RESPONSES_ALLOWED` (in `src/core/server.ts`) still
+   matches the upstream `CreateResponsePayload` schema
 
 ## Version History
 
 | Bridge update  | Junie CLI version  | Changes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| -------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+|----------------|--------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | 2026-12-02 (3) | v26.11.4 (release) | Catalog follow-up to the first `/junie test` run: removed `gemini-3.6-flash` (404 `Model not found for tag` — gone from the live backend, the llm24.net catalog, and the new CLI's `LLM.class`/`ModelOption$Specific` alike) and added `gemini-4-neon` (live 200 on the Vertex route, verified with a full answer; 1,048,576 context per bytecode, prices 0.25 / 1.5 / 0.025).                                                                                                                                                                                                                                                                                                                                                                                                     |
 | 2026-12-02 (2) | v26.11.4 (release) | Added `/junie test` — `GET /junie/test` on the bridge probes every registered model in parallel with one minimal prompt (`Reply with the single word: ok`, 16 output tokens, no streaming) via the same routes/headers a real request would use; per-family payload (Responses/messages/generateContent), per-request 20 s timeout, auth from the request header or the cached `lastAuthHeader`. A full sweep costs a few credits and takes ~4 s wall time. First run found `gemini-3.6-flash` dead upstream (404 `Model not found for tag`).                                                                                                                                                                                                                                      |
 | 2026-12-02     | v26.11.4 (release) | Removed `junie-lite` — the free Qwen vLLM route is dead (`Model not found for tag: Qwen/Qwen3.6-27B-FP8`). The CLI now defines Lite as `GPT_6_LUNA.servedAs("junie-lite/gpt-6-luna")` on `/v1/responses`, but the wire-name 404s and `gpt-6-luna` reached with a subscription token bills credits regardless of `X-Forced-License-Free` — the free entitlement is not reachable with the bridge's OAuth token.                                                                                                                                                                                                                                                                                                                                                                     |
