@@ -21,7 +21,8 @@ tsconfig.json
 # IDE
 .idea/
 
-# Misc
+# Misc configs for dev mode only
 .gitignore
 .agnix.toml
 AGENTS.md
+JUNIE_INSIGHTS.md
