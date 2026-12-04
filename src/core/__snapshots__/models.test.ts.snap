@@ -25,6 +25,10 @@ exports[`buildProviderModels family snapshots > matches the snapshot > on claude
     "maxTokens": 128000,
     "name": "claude-sonnet-5 (Junie)",
     "reasoning": true,
+    "thinkingLevelMap": {
+      "max": "max",
+      "xhigh": "xhigh",
+    },
   },
   {
     "api": "anthropic-messages",
@@ -49,6 +53,12 @@ exports[`buildProviderModels family snapshots > matches the snapshot > on claude
     "maxTokens": 128000,
     "name": "claude-sonnet-5-5 (Junie)",
     "reasoning": true,
+    "thinkingLevelMap": {
+      "max": "max",
+      "minimal": null,
+      "off": null,
+      "xhigh": "xhigh",
+    },
   },
   {
     "api": "anthropic-messages",
@@ -73,6 +83,11 @@ exports[`buildProviderModels family snapshots > matches the snapshot > on claude
     "maxTokens": 64000,
     "name": "claude-haiku-5-5 (Junie)",
     "reasoning": true,
+    "thinkingLevelMap": {
+      "max": "max",
+      "minimal": null,
+      "xhigh": "xhigh",
+    },
   },
   {
     "api": "anthropic-messages",
@@ -97,6 +112,10 @@ exports[`buildProviderModels family snapshots > matches the snapshot > on claude
     "maxTokens": 128000,
     "name": "claude-opus-5 (Junie)",
     "reasoning": true,
+    "thinkingLevelMap": {
+      "max": "max",
+      "xhigh": "xhigh",
+    },
   },
   {
     "api": "anthropic-messages",
@@ -121,6 +140,12 @@ exports[`buildProviderModels family snapshots > matches the snapshot > on claude
     "maxTokens": 128000,
     "name": "claude-opus-5-5 (Junie)",
     "reasoning": true,
+    "thinkingLevelMap": {
+      "max": "max",
+      "minimal": null,
+      "off": null,
+      "xhigh": "xhigh",
+    },
   },
   {
     "api": "anthropic-messages",
@@ -145,6 +170,11 @@ exports[`buildProviderModels family snapshots > matches the snapshot > on claude
     "maxTokens": 128000,
     "name": "claude-fable-5-1 (Junie)",
     "reasoning": true,
+    "thinkingLevelMap": {
+      "max": "max",
+      "off": null,
+      "xhigh": "xhigh",
+    },
   },
   {
     "api": "anthropic-messages",
@@ -169,6 +199,11 @@ exports[`buildProviderModels family snapshots > matches the snapshot > on claude
     "maxTokens": 128000,
     "name": "claude-fable-5-2 (Junie)",
     "reasoning": true,
+    "thinkingLevelMap": {
+      "max": "max",
+      "off": null,
+      "xhigh": "xhigh",
+    },
   },
 ]
 `;
@@ -318,11 +353,6 @@ exports[`buildProviderModels family snapshots > matches the snapshot > on grok 1
     "name": "grok-4-6 (Junie)",
     "reasoning": true,
     "thinkingLevelMap": {
-      "high": "high",
-      "low": "low",
-      "max": "xhigh",
-      "medium": "medium",
-      "minimal": "minimal",
       "off": null,
       "xhigh": "xhigh",
     },
@@ -351,11 +381,6 @@ exports[`buildProviderModels family snapshots > matches the snapshot > on grok 1
     "name": "grok-4-7 (Junie)",
     "reasoning": true,
     "thinkingLevelMap": {
-      "high": "high",
-      "low": "low",
-      "max": "xhigh",
-      "medium": "medium",
-      "minimal": "minimal",
       "off": null,
       "xhigh": "xhigh",
     },
@@ -389,11 +414,6 @@ exports[`buildProviderModels family snapshots > matches the snapshot > on openai
     "name": "openai-gpt-5-6-luna (Junie)",
     "reasoning": true,
     "thinkingLevelMap": {
-      "high": "high",
-      "low": "low",
-      "max": "xhigh",
-      "medium": "medium",
-      "minimal": "minimal",
       "off": "none",
       "xhigh": "xhigh",
     },
@@ -422,11 +442,6 @@ exports[`buildProviderModels family snapshots > matches the snapshot > on openai
     "name": "openai-gpt-5-6-terra (Junie)",
     "reasoning": true,
     "thinkingLevelMap": {
-      "high": "high",
-      "low": "low",
-      "max": "xhigh",
-      "medium": "medium",
-      "minimal": "minimal",
       "off": "none",
       "xhigh": "xhigh",
     },
@@ -455,11 +470,6 @@ exports[`buildProviderModels family snapshots > matches the snapshot > on openai
     "name": "openai-gpt-5-6-sol (Junie)",
     "reasoning": true,
     "thinkingLevelMap": {
-      "high": "high",
-      "low": "low",
-      "max": "xhigh",
-      "medium": "medium",
-      "minimal": "minimal",
       "off": "none",
       "xhigh": "xhigh",
     },
@@ -488,11 +498,6 @@ exports[`buildProviderModels family snapshots > matches the snapshot > on openai
     "name": "openai-gpt-6-astra (Junie)",
     "reasoning": true,
     "thinkingLevelMap": {
-      "high": "high",
-      "low": "low",
-      "max": "xhigh",
-      "medium": "medium",
-      "minimal": "minimal",
       "off": "none",
       "xhigh": "xhigh",
     },
@@ -521,11 +526,6 @@ exports[`buildProviderModels family snapshots > matches the snapshot > on openai
     "name": "openai-gpt-6-2-astra (Junie)",
     "reasoning": true,
     "thinkingLevelMap": {
-      "high": "high",
-      "low": "low",
-      "max": "xhigh",
-      "medium": "medium",
-      "minimal": "minimal",
       "off": "none",
       "xhigh": "xhigh",
     },
@@ -554,11 +554,6 @@ exports[`buildProviderModels family snapshots > matches the snapshot > on openai
     "name": "openai-gpt-6-luna (Junie)",
     "reasoning": true,
     "thinkingLevelMap": {
-      "high": "high",
-      "low": "low",
-      "max": "xhigh",
-      "medium": "medium",
-      "minimal": "minimal",
       "off": "none",
       "xhigh": "xhigh",
     },
@@ -587,11 +582,6 @@ exports[`buildProviderModels family snapshots > matches the snapshot > on openai
     "name": "openai-gpt-6-sol (Junie)",
     "reasoning": true,
     "thinkingLevelMap": {
-      "high": "high",
-      "low": "low",
-      "max": "xhigh",
-      "medium": "medium",
-      "minimal": "minimal",
       "off": "none",
       "xhigh": "xhigh",
     },
@@ -620,11 +610,6 @@ exports[`buildProviderModels family snapshots > matches the snapshot > on openai
     "name": "openai-gpt-6-1-sol (Junie)",
     "reasoning": true,
     "thinkingLevelMap": {
-      "high": "high",
-      "low": "low",
-      "max": "xhigh",
-      "medium": "medium",
-      "minimal": "minimal",
       "off": "none",
       "xhigh": "xhigh",
     },
@@ -653,11 +638,6 @@ exports[`buildProviderModels family snapshots > matches the snapshot > on openai
     "name": "openai-gpt-6-2-sol (Junie)",
     "reasoning": true,
     "thinkingLevelMap": {
-      "high": "high",
-      "low": "low",
-      "max": "xhigh",
-      "medium": "medium",
-      "minimal": "minimal",
       "off": "none",
       "xhigh": "xhigh",
     },
@@ -686,11 +666,6 @@ exports[`buildProviderModels family snapshots > matches the snapshot > on openai
     "name": "openai-gpt-6-1-terra (Junie)",
     "reasoning": true,
     "thinkingLevelMap": {
-      "high": "high",
-      "low": "low",
-      "max": "xhigh",
-      "medium": "medium",
-      "minimal": "minimal",
       "off": "none",
       "xhigh": "xhigh",
     },
