@@ -47,14 +47,13 @@ vi.mock('./core/stats', async (importOriginal) => {
 })
 
 // noinspection JSUnusedGlobalSymbols
-vi.mock('./ui/overlay', () => ({
-  createLiveReport: (initial: string) => ({
-    markdown: initial,
-    set: vi.fn(),
-    bind: vi.fn(),
-  }),
-  showOverlay: vi.fn(async () => {}),
-}))
+vi.mock('./ui/overlay', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./ui/overlay')>()
+  return {
+    ...actual,
+    showOverlay: vi.fn(async () => {}),
+  }
+})
 
 vi.mock('./core/oauth', () => ({
   junieLogin: vi.fn(() => Promise.resolve({ access: 'access-2', refresh: 'refresh-2', expires: 1 })),
@@ -230,6 +229,28 @@ describe('status line', () => {
     await vi.waitFor(() => expect(running!.statuses.get('junie')).toBe('Junie: $0.80 left · −$0.00 this session'))
   })
 
+  it('forgets the per-session delta in case it becomes negative', async () => {
+    running = await startExtension()
+    balanceAnswers(
+      { ok: true, credits: DOLLAR },
+      { ok: true, credits: DOLLAR + 20_000 },
+      { ok: true, credits: DOLLAR + 17_000 },
+    )
+    const ctx = createFakeCtx({ model: junieModel, statuses: running.statuses, apiKey: 'k' })
+
+    running.fire({ type: 'session_start', reason: 'startup' }, ctx)
+    await vi.waitFor(() => expect(running!.statuses.get('junie')).toBe('Junie: $1.00 left · −$0.00 this session'))
+
+    // suddenly, we became more healthy. can happen at the end of a month or when buying top-up credits
+    // keeping track of it, is just a troll and more confusing than useful
+    running.fire(turnEnd, ctx)
+    await vi.waitFor(() => expect(running!.statuses.get('junie')).toBe('Junie: $1.20 left · −$0.00 this session'))
+
+    // the credits turn down again
+    running.fire(turnEnd, ctx)
+    await vi.waitFor(() => expect(running!.statuses.get('junie')).toBe('Junie: $1.17 left · −$0.03 this session'))
+  })
+
   it('drops superseded fetches: only the latest syncStatus result lands', async () => {
     running = await startExtension()
     // first fetch hangs, second answers: the late first must not land
@@ -352,8 +373,8 @@ describe('the registered models point at a fetchable bridge', () => {
 })
 
 describe('/junie command dispatch', () => {
-  // Only the argument routing is tested here; report content and both UI
-  // branches are covered end-to-end in test/integration.test.ts.
+  // Argument routing, the delivered report text, and the no-UI stdout
+  // path are tested here. Overlay rendering is covered in src/ui.
 
   it.each([
     { args: 'test', isTest: true, why: 'the exact arg probes every model live' },
@@ -367,8 +388,23 @@ describe('/junie command dispatch', () => {
     await command.handler(args, createFakeCtx({ hasUI: true, statuses: running.statuses }))
 
     expect(vi.mocked(buildReportFor)).toHaveBeenCalledWith(expect.anything(), isTest)
-    // the placeholder carries the same flag, so the overlay cannot lie
     expect(vi.mocked(showOverlay)).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(showOverlay).mock.calls[0][1].markdown).toBe('report-markdown')
+  })
+
+  it('writes the report to stdout when there is no UI', async () => {
+    running = await startExtension()
+    vi.mocked(showOverlay).mockClear()
+    const writes: string[] = []
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      writes.push(String(chunk))
+      return true
+    })
+
+    await running.pi.commands.get('junie')!.handler(undefined, createFakeCtx({ hasUI: false }))
+
+    expect(writes.join('')).toBe('report-markdown\n')
+    expect(vi.mocked(showOverlay)).not.toHaveBeenCalled()
   })
 })
 

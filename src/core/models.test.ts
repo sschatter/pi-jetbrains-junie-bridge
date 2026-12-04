@@ -110,22 +110,12 @@ describe('buildProviderModels compat flags', () => {
 })
 
 describe('buildProviderModels metadata', () => {
-  // getModelMeta throws for ids without an explicit entry: guessed params
-  // would silently mis-configure the model in pi. The per-model params are
-  // pinned by the family snapshots; what deserves an example is where the
-  // table deliberately diverges within a family.
+  // Per-model params are pinned by the family snapshots. This example is the
+  // spot where the catalog deliberately diverges within a family.
   it('gives haiku the smaller output budget', () => {
     const haiku = buildProviderModels('claude', PORT).find((m) => m.id === 'claude-haiku-5-5')
 
     expect(haiku).toMatchObject({ id: 'claude-haiku-5-5', maxTokens: 64000 })
-  })
-
-  describe('has explicit metadata for every known model', () => {
-    // a new model without a MODEL_METADATA entry would crash the provider
-    // registration; this test pins the invariant before that happens
-    it.each(FAMILIES)('on $0', (family) => {
-      expect(() => buildProviderModels(family, PORT)).not.toThrow()
-    })
   })
 })
 

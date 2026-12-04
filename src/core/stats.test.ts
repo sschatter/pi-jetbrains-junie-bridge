@@ -133,6 +133,56 @@ describe('buildReportFor: the final report', () => {
     expect(scrubReport(await buildReportFor(bridge, true))).toMatchSnapshot()
   })
 
+  it('builds the test report with balance becoming negative', async () => {
+    // this can happen when the balance is suddenly larger than at the start
+    // fall back to 0.00 in this case
+    let calls = 0
+    server.use(
+      http.get(balanceEndpoint, () => balanceSnapshot(calls++ === 0 ? 100_000 : 200_000)),
+      http.get(testEndpoint, () => HttpResponse.json(probeResults)),
+    )
+
+    expect(scrubReport(await buildReportFor(bridge, true))).toMatchSnapshot()
+  })
+
+  it('builds the test report with missing costs', async () => {
+    server.use(
+      http.get(balanceEndpoint, () => HttpResponse.json({ error: { message: 'token expired' } }, { status: 403 })),
+      http.get(testEndpoint, () => HttpResponse.json(probeResults)),
+    )
+
+    expect(scrubReport(await buildReportFor(bridge, true))).toMatchSnapshot()
+  })
+
+  it('reports a failed health check with the bridge error', async () => {
+    server.use(
+      http.get(balanceEndpoint, () => balanceSnapshot(100_000)),
+      http.get(testEndpoint, () => HttpResponse.json({ error: { message: 'probe failed' } }, { status: 500 })),
+    )
+
+    const report = await buildReportFor(bridge, true)
+
+    expect(report).toContain('**Model health check:** failed — probe failed')
+    expect(report).toContain('*If this persists, run /login to re-authenticate.*')
+  })
+
+  it('omits the error suffix when a failed probe has no error text', async () => {
+    server.use(
+      http.get(balanceEndpoint, () => balanceSnapshot(100_000)),
+      http.get(testEndpoint, () =>
+        HttpResponse.json({
+          totalMs: 1000,
+          results: [{ id: 'claude-sonnet-5', ok: false, status: 502, latencyMs: 1500 }],
+        }),
+      ),
+    )
+
+    const report = await buildReportFor(bridge, true)
+
+    expect(report).toContain('- \u2717 claude-sonnet-5 \u2014 HTTP 502 in 1.5s')
+    expect(report).not.toContain('HTTP 502 in 1.5s \u2014')
+  })
+
   it('notes the login hint when the balance is unavailable', async () => {
     server.use(
       http.get(balanceEndpoint, () => HttpResponse.json({ error: { message: 'token expired' } }, { status: 403 })),
@@ -190,6 +240,43 @@ describe('buildReportFor when the models list fails', () => {
 
     expect(report.replace(/\d+\.\d+\.\d+/, '<version>')).toMatchSnapshot()
   })
+})
+
+describe('rejects a malformed response', () => {
+  it.each([
+    {
+      name: 'balance',
+      endpoint: balanceEndpoint,
+      read: () => fetchBalance(bridge),
+      prefix: 'malformed balance response:',
+    },
+    {
+      name: 'models',
+      endpoint: `http://localhost:${PORT}/v1/models`,
+      read: () => fetchModels(bridge),
+      prefix: 'malformed models response:',
+    },
+  ])('$name starts with the malformed label', async ({ endpoint, read, prefix }) => {
+    server.use(http.get(endpoint, () => HttpResponse.json({})))
+
+    expect(await read()).toEqual({ ok: false, error: startingWith(prefix) })
+  })
+
+  it('health check starts with the malformed label', async () => {
+    server.use(
+      http.get(balanceEndpoint, () => HttpResponse.json({ balanceLeft: 1, balanceUnit: 'CREDITS' })),
+      http.get(`http://localhost:${PORT}/junie/test`, () => HttpResponse.json({})),
+    )
+
+    const report = await buildReportFor(bridge, true)
+    const prefix = 'malformed health check response:'
+
+    expect(report.slice(Math.max(0, report.indexOf(prefix)))).toEqual(startingWith(prefix))
+  })
+
+  function startingWith(prefix: string): string {
+    return expect.stringMatching(`^${prefix}`) as string
+  }
 })
 
 const scrubReport = (report: string) => report.replace(/\d+\.\d+\.\d+/, '<version>')

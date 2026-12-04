@@ -2,9 +2,9 @@
 
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { ReadableStreamDefaultReader } from 'node:stream/web'
+import { extractErrorMessage, upstreamErrorDetail } from './errors'
 import { KNOWN_GRAZIE_MODELS } from './models'
 import {
-  extractErrorMessage,
   fetchAuthTest,
   forwardAnthropic,
   forwardGoogle,
@@ -23,7 +23,7 @@ export async function startServer() {
       return
     }
 
-    const url = new URL(req.url ?? '/', 'http://localhost')
+    const url = new URL(req.url!, 'http://localhost')
     const path = url.pathname
 
     if (req.method === 'POST' && path === `/v1/responses`) {
@@ -54,9 +54,8 @@ export async function startServer() {
 
   const boundPort = await new Promise<number>((resolve) => {
     server.listen(0, 'localhost', () => {
-      const addr = server.address()
-      if (addr && typeof addr === 'object') resolve((addr as { port: number }).port)
-      else resolve(0)
+      // listen(port, host) resolves to a TCP address, not a pipe path or null.
+      resolve((server.address() as { port: number }).port)
     })
   })
 
@@ -142,14 +141,7 @@ async function handleBalance(req: IncomingMessage, res: ServerResponse) {
     if (!test.ok) {
       // Pass the upstream detail through: "no active licence" and "token
       // expired" are very different problems for the user.
-      const body = (await test.text().catch(() => '')).trim()
-      let detail = body.slice(0, 200)
-      try {
-        const errorResult = JSON.parse(body) as { message: string }
-        detail = errorResult?.message ?? detail
-      } catch {
-        /* not JSON: use the raw body */
-      }
+      const detail = upstreamErrorDetail(await test.text())
       sendJson(res, test.status, {
         error: {
           message: `Balance check failed: HTTP ${test.status}${detail ? ` — ${detail}` : ''}`,

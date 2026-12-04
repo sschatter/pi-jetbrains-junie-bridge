@@ -372,6 +372,17 @@ describe('diagnostics', () => {
     expect(body.error.type).toBe('upstream_error')
   })
 
+  it('keeps the status and drops the separator when the upstream body is empty', async () => {
+    vi.mocked(fetchAuthTest).mockResolvedValue(new Response('', { status: 502 }))
+
+    const res = await fetch(`${base()}/junie/balance`, { headers: AUTH })
+
+    expect(res.status).toBe(502)
+    expect(await res.json()).toEqual({
+      error: { message: 'Balance check failed: HTTP 502', type: 'upstream_error' },
+    })
+  })
+
   it('serves the model probe results', async () => {
     const results = { totalMs: 1, results: [{ id: 'claude-sonnet-5', ok: true, status: 200, latencyMs: 5 }] }
     vi.mocked(probeAllModels).mockResolvedValue(results)

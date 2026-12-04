@@ -1,107 +1,29 @@
 /**
  * Junie model definitions for Pi extension provider registration.
- * KNOWN_GRAZIE_MODELS: master list of Grazie model IDs (from Junie CLI v3013.7).
+ * GRAZIE_MODELS is the catalog (id plus params). KNOWN_GRAZIE_MODELS and
+ * MODELS_BY_ID are derived from it, so a model cannot exist without metadata.
  * buildProviderModels(): builds ProviderModelConfig[] for pi.registerProvider().
  */
 import type { ProviderModelConfig } from '@earendil-works/pi-coding-agent'
-import type { Api, Model } from '@earendil-works/pi-ai'
+import type { Api, Model, ThinkingLevelMap } from '@earendil-works/pi-ai'
 import { GOOGLE_ROUTES_PREFIX } from './server'
 
 /** What this provider registers: only chat models. The pi package exports
  *  just the union, so narrow it once at the producer. */
 export type ChatModelConfig = Extract<ProviderModelConfig, { type?: 'chat' }>
 
-// All known Grazie/Junie model IDs (extracted from Junie CLI v3013.7, 2026-09-17;
-// all new models verified live against the Grazie backend).
-// Routing by prefix: claude-* → anthropic passthrough, openai-*/grok-* → OpenAI
-// Responses API passthrough (grok- with X-LLM-Model: grok), gemini-* → Google
-// generateContent passthrough (X-LLM-Model: google).
-export const KNOWN_GRAZIE_MODELS: string[] = [
-  // Anthropic: passthrough via ingrazzio-cloud-prod /v1/messages
-  'claude-sonnet-5',
-  'claude-sonnet-5-5',
-  'claude-haiku-5-5',
-  'claude-opus-5',
-  'claude-opus-5-5',
-  'claude-fable-5-1',
-  'claude-fable-5-2',
-
-  // OpenAI: passthrough via ingrazzio-cloud-prod /v1/responses (OpenAI Responses API)
-  'openai-gpt-5-6-luna',
-  'openai-gpt-5-6-terra',
-  'openai-gpt-5-6-sol',
-  'openai-gpt-6-astra',
-  'openai-gpt-6-luna',
-  'openai-gpt-6-sol',
-  'openai-gpt-6-1-sol',
-  'openai-gpt-6-1-terra',
-
-  // xAI: passthrough via ingrazzio-cloud-prod /v1/responses with X-LLM-Model: grok
-  'grok-4-6',
-  'grok-4-7',
-
-  // Google: passthrough via the Vertex-style generateContent path with
-  // X-LLM-Model: google. Unlike the other families these keep their upstream
-  // IDs verbatim (dots included): pi-ai detects Gemini 3 thinking support by
-  // matching /gemini-3(\.\d+)?-(pro|flash)/ against the model ID, and a
-  // dash-normalised ID would silently fall back to the Gemini 2 budget API.
-  'gemini-3.7-flash',
-  'gemini-3.8-flash',
-  'gemini-4-argon',
-  'gemini-4-carbon',
-  'gemini-4-hydrogen',
-  'gemini-4-neon',
-]
-
-type ModelParams = { reasoning: boolean; contextWindow: number; maxTokens: number }
-
-const MODEL_METADATA: Record<string, ModelParams> = {
-  'claude-sonnet-5': { reasoning: true, contextWindow: 1000000, maxTokens: 128000 },
-  'claude-sonnet-5-5': { reasoning: true, contextWindow: 1000000, maxTokens: 128000 },
-  'claude-haiku-5-5': { reasoning: true, contextWindow: 1000000, maxTokens: 64000 },
-  'claude-opus-5': { reasoning: true, contextWindow: 1000000, maxTokens: 128000 },
-  'claude-opus-5-5': { reasoning: true, contextWindow: 1000000, maxTokens: 128000 },
-  'claude-fable-5-1': { reasoning: true, contextWindow: 1000000, maxTokens: 128000 },
-  'claude-fable-5-2': { reasoning: true, contextWindow: 1000000, maxTokens: 128000 },
-  'openai-gpt-5-6-luna': { reasoning: true, contextWindow: 1000000, maxTokens: 32768 },
-  'openai-gpt-5-6-terra': { reasoning: true, contextWindow: 1000000, maxTokens: 32768 },
-  'openai-gpt-5-6-sol': { reasoning: true, contextWindow: 1000000, maxTokens: 32768 },
-  'openai-gpt-6-astra': { reasoning: true, contextWindow: 1000000, maxTokens: 32768 },
-  'openai-gpt-6-luna': { reasoning: true, contextWindow: 1000000, maxTokens: 32768 },
-  'openai-gpt-6-sol': { reasoning: true, contextWindow: 1000000, maxTokens: 32768 },
-  'openai-gpt-6-1-sol': { reasoning: true, contextWindow: 1000000, maxTokens: 32768 },
-  'openai-gpt-6-1-terra': { reasoning: true, contextWindow: 1050000, maxTokens: 32768 },
-  'grok-4-6': { reasoning: true, contextWindow: 500000, maxTokens: 32768 },
-  'grok-4-7': { reasoning: true, contextWindow: 500000, maxTokens: 32768 },
-  'gemini-3.7-flash': { reasoning: true, contextWindow: 1048576, maxTokens: 65536 },
-  'gemini-3.8-flash': { reasoning: true, contextWindow: 1048576, maxTokens: 65536 },
-  'gemini-4-argon': { reasoning: true, contextWindow: 1048576, maxTokens: 65536 },
-  'gemini-4-carbon': { reasoning: true, contextWindow: 1048576, maxTokens: 65536 },
-  'gemini-4-hydrogen': { reasoning: true, contextWindow: 1048576, maxTokens: 65536 },
-  'gemini-4-neon': { reasoning: true, contextWindow: 1048576, maxTokens: 65536 },
+type GrazieModel = {
+  id: string
+  reasoning: boolean
+  contextWindow: number
+  maxTokens: number
+  // Omitted: pi's default for that API. A null level is unsupported, not the default.
+  thinkingLevelMap?: ThinkingLevelMap
 }
 
-function getModelMeta(id: string): ModelParams {
-  const meta = MODEL_METADATA[id]
-  // every KNOWN_GRAZIE_MODELS id must have an explicit entry: guessed
-  // params would silently mis-configure the model in pi (pinned by test)
-  if (!meta) throw new Error(`No metadata for model ${id}; add it to MODEL_METADATA`)
-  return meta
-}
-
-type Compat = Model<Api>['compat']
-
-// Compat flags per provider type
-const OPENAI_COMPAT: Compat = {
-  supportsDeveloperRole: false,
-  supportsReasoningEffort: true,
-  supportsUsageInStreaming: false,
-}
-
-// Maps Pi's thinking levels to the Grazie/OpenAI ReasoningEffort enum values
-// (minimal|low|medium|high|xhigh|none). `reasoning.effort` is only accepted
-// by the Grazie backend on the OpenAI Responses API (/v1/responses).
-const OPENAI_THINKING_LEVEL_MAP = {
+// `reasoning.effort` is only accepted on the OpenAI Responses API. Grok rejects
+// `none`, so off is unsupported there rather than mapped.
+const OPEN_AI_THINKING: ThinkingLevelMap = {
   off: 'none',
   minimal: 'minimal',
   low: 'low',
@@ -111,10 +33,61 @@ const OPENAI_THINKING_LEVEL_MAP = {
   max: 'xhigh',
 }
 
-// Grok rejects `reasoning_effort: none`. So it is turned off.
-const GROK_THINKING_LEVEL_MAP = {
-  ...OPENAI_THINKING_LEVEL_MAP,
+const GROK_THINKING: ThinkingLevelMap = {
+  ...OPEN_AI_THINKING,
   off: null,
+}
+
+// all known models -- prettier turned off to prevent multi-line formatting here which looks awkward
+// prettier-ignore
+const GRAZIE_MODELS: GrazieModel[] = [
+  // Anthropic: passthrough via ingrazzio-cloud-prod /v1/messages
+  { id: 'claude-sonnet-5', reasoning: true, contextWindow: 1000000, maxTokens: 128000 },
+  { id: 'claude-sonnet-5-5', reasoning: true, contextWindow: 1000000, maxTokens: 128000 },
+  { id: 'claude-haiku-5-5', reasoning: true, contextWindow: 1000000, maxTokens: 64000 },
+  { id: 'claude-opus-5', reasoning: true, contextWindow: 1000000, maxTokens: 128000 },
+  { id: 'claude-opus-5-5', reasoning: true, contextWindow: 1000000, maxTokens: 128000 },
+  { id: 'claude-fable-5-1', reasoning: true, contextWindow: 1000000, maxTokens: 128000 },
+  { id: 'claude-fable-5-2', reasoning: true, contextWindow: 1000000, maxTokens: 128000 },
+
+  // OpenAI: passthrough via ingrazzio-cloud-prod /v1/responses (OpenAI Responses API)
+  {id: 'openai-gpt-5-6-luna', reasoning: true, contextWindow: 1000000, maxTokens: 32768, thinkingLevelMap: OPEN_AI_THINKING},
+  {id: 'openai-gpt-5-6-terra', reasoning: true, contextWindow: 1000000, maxTokens: 32768, thinkingLevelMap: OPEN_AI_THINKING},
+  {id: 'openai-gpt-5-6-sol', reasoning: true, contextWindow: 1000000, maxTokens: 32768, thinkingLevelMap: OPEN_AI_THINKING},
+  {id: 'openai-gpt-6-astra', reasoning: true, contextWindow: 1000000, maxTokens: 32768, thinkingLevelMap: OPEN_AI_THINKING},
+  {id: 'openai-gpt-6-luna', reasoning: true, contextWindow: 1000000, maxTokens: 32768, thinkingLevelMap: OPEN_AI_THINKING},
+  {id: 'openai-gpt-6-sol', reasoning: true, contextWindow: 1000000, maxTokens: 32768, thinkingLevelMap: OPEN_AI_THINKING},
+  {id: 'openai-gpt-6-1-sol', reasoning: true, contextWindow: 1000000, maxTokens: 32768, thinkingLevelMap: OPEN_AI_THINKING},
+  {id: 'openai-gpt-6-1-terra', reasoning: true, contextWindow: 1050000, maxTokens: 32768, thinkingLevelMap: OPEN_AI_THINKING},
+
+  // xAI: passthrough via ingrazzio-cloud-prod /v1/responses with X-LLM-Model: grok
+  { id: 'grok-4-6', reasoning: true, contextWindow: 500000, maxTokens: 32768, thinkingLevelMap: GROK_THINKING },
+  { id: 'grok-4-7', reasoning: true, contextWindow: 500000, maxTokens: 32768, thinkingLevelMap: GROK_THINKING },
+
+  // Google: passthrough via the Vertex-style generateContent path with
+  // X-LLM-Model: google. Unlike the other families these keep their upstream
+  // IDs verbatim (dots included): pi-ai detects Gemini 3 thinking support by
+  // matching /gemini-3(\.\d+)?-(pro|flash)/ against the model ID, and a
+  // dash-normalised ID would silently fall back to the Gemini 2 budget API.
+  { id: 'gemini-3.7-flash', reasoning: true, contextWindow: 1048576, maxTokens: 65536 },
+  { id: 'gemini-3.8-flash', reasoning: true, contextWindow: 1048576, maxTokens: 65536 },
+  { id: 'gemini-4-argon', reasoning: true, contextWindow: 1048576, maxTokens: 65536 },
+  { id: 'gemini-4-carbon', reasoning: true, contextWindow: 1048576, maxTokens: 65536 },
+  { id: 'gemini-4-hydrogen', reasoning: true, contextWindow: 1048576, maxTokens: 65536 },
+  { id: 'gemini-4-neon', reasoning: true, contextWindow: 1048576, maxTokens: 65536 },
+]
+
+export const KNOWN_GRAZIE_MODELS: string[] = GRAZIE_MODELS.map((model) => model.id)
+
+const MODELS_BY_ID = new Map(GRAZIE_MODELS.map((model) => [model.id, model]))
+
+type Compat = Model<Api>['compat']
+
+// Compat flags per provider type
+const OPENAI_COMPAT: Compat = {
+  supportsDeveloperRole: false,
+  supportsReasoningEffort: true,
+  supportsUsageInStreaming: false,
 }
 
 const CLAUDE_COMPAT: Compat = {
@@ -135,22 +108,25 @@ export function buildProviderModels(type: string, port: number): ChatModelConfig
   // Gemini goes through pi-ai's Google client, which ignores the OpenAI/Claude
   // compat flags; leave them off rather than sending misleading ones.
   const compat = type === 'claude' ? CLAUDE_COMPAT : type === 'gemini' ? undefined : OPENAI_COMPAT
-  return KNOWN_GRAZIE_MODELS.filter((id) => id.startsWith(prefix)).map((id) =>
-    buildProviderModel(id, compat, type, port),
-  )
+  const models: ChatModelConfig[] = []
+  for (const model of MODELS_BY_ID.values()) {
+    if (model.id.startsWith(prefix)) models.push(buildProviderModel(model, compat, type, port))
+  }
+  return models
 }
 
-function buildProviderModel(id: string, compat: Compat | undefined, type: string, port: number) {
-  const meta = getModelMeta(id)
+function buildProviderModel(source: GrazieModel, compat: Compat | undefined, type: string, port: number) {
+  const { id, reasoning, contextWindow, maxTokens } = source
   const model: ChatModelConfig = {
     id,
     name: id + ' (Junie)',
-    reasoning: meta.reasoning,
+    reasoning,
     input: ['text', 'image'],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    contextWindow: meta.contextWindow,
-    maxTokens: meta.maxTokens,
+    contextWindow,
+    maxTokens,
     ...(compat && { compat }),
+    ...(source.thinkingLevelMap && { thinkingLevelMap: source.thinkingLevelMap }),
   }
   if (type === 'claude') {
     model.api = 'anthropic-messages'
@@ -168,7 +144,6 @@ function buildProviderModel(id: string, compat: Compat | undefined, type: string
     // together with function tools.
     model.api = 'openai-responses'
     model.baseUrl = `http://localhost:${port}/v1`
-    model.thinkingLevelMap = type === 'grok' ? GROK_THINKING_LEVEL_MAP : OPENAI_THINKING_LEVEL_MAP
   }
   return model
 }
