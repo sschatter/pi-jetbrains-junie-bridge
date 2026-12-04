@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildProviderModels, KNOWN_GRAZIE_MODELS } from './models'
+import { buildProviderModels, KNOWN_GRAZIE_MODELS, resolveUpstreamModelId } from './models'
 import { fc, it as itProp } from '@fast-check/vitest'
 
 const PORT = 4711
@@ -27,6 +27,20 @@ describe('KNOWN_GRAZIE_MODELS', () => {
     const covered = FAMILIES.filter((f) => KNOWN_GRAZIE_MODELS.some((id) => id.startsWith(`${f}-`)))
 
     expect(covered).toEqual(FAMILIES)
+  })
+})
+
+describe('resolveUpstreamModelId', () => {
+  it.each([
+    { id: 'openai-gpt-6-2-astra', expected: 'gpt-6.2-astra', why: 'rewrites to upstream dotted name' },
+    { id: 'grok-4-7', expected: 'grok-4.7', why: 'rewrites grok to upstream dotted name' },
+    { id: 'claude-sonnet-5', expected: 'claude-sonnet-5', why: 'preserves unmapped claude id' },
+    { id: 'gemini-4-neon', expected: 'gemini-4-neon', why: 'preserves unmapped gemini id' },
+    { id: 'unknown-future-model', expected: 'unknown-future-model', why: 'passes unknown id through unchanged' },
+  ])('resolves $id to $expected', ({ id, expected }) => {
+    const resolved = resolveUpstreamModelId(id)
+
+    expect(resolved).toBe(expected)
   })
 })
 

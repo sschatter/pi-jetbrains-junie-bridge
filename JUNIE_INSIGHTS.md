@@ -57,7 +57,7 @@ This yields two strings: the agent name (`junie:cli`) and the version number.
 ## Key Classes
 
 | What                             | Class path                                                                      |
-|----------------------------------|---------------------------------------------------------------------------------|
+| -------------------------------- | ------------------------------------------------------------------------------- |
 | All model definitions            | `com/intellij/ml/llm/matterhorn/llm/LLM.class`                                  |
 | Anthropic profile IDs            | `ai/grazie/model/llm/profile/AnthropicProfileIDs.class`                         |
 | Version + agent name             | `com/intellij/ml/llm/matterhorn/ej/app/cli/standalone/cli/JunieProjectKt.class` |
@@ -70,7 +70,7 @@ This yields two strings: the agent name (`junie:cli`) and the version number.
 These are set in `IngrazzioLLMAccessKt` and are the same for OpenAI and Anthropic requests (only `X-LLM-Model` differs):
 
 | Header                  | Value                                                                      |
-|-------------------------|----------------------------------------------------------------------------|
+| ----------------------- | -------------------------------------------------------------------------- |
 | `Grazie-Agent`          | `{"name":"junie:cli","version":"<version>"}`                               |
 | `X-LLM-Model`           | `openai` or `anthropic`                                                    |
 | `X-Keep-Path`           | `true`                                                                     |
@@ -84,7 +84,7 @@ These are set in `IngrazzioLLMAccessKt` and are the same for OpenAI and Anthropi
 Found in `com/jetbrains/junie/activation/services/JBALogin.class`:
 
 | Setting        | Value                                              |
-|----------------|----------------------------------------------------|
+| -------------- | -------------------------------------------------- |
 | Token endpoint | `https://oauth.account.jetbrains.com/oauth2/token` |
 | Login URL      | `https://junie.jetbrains.com/cli-auth`             |
 | Client ID      | `junie-cli`                                        |
@@ -101,7 +101,7 @@ answers with an **empty 404** (as opposed to the textual
 ID was wrong — a useful way to tell the two failure modes apart).
 
 | LlmProvider    | `X-LLM-Model`       | Path                                                                                                   | Works with OAuth? |
-|----------------|---------------------|--------------------------------------------------------------------------------------------------------|-------------------|
+| -------------- | ------------------- | ------------------------------------------------------------------------------------------------------ | ----------------- |
 | Anthropic      | `anthropic`         | `/v1/messages`                                                                                         | yes               |
 | OpenAI         | `openai`            | `/v1/responses` (or `/v1/chat/completions`)                                                            | yes               |
 | XAI            | `grok`              | `/v1/responses` **only**                                                                               | yes               |
@@ -180,7 +180,7 @@ IntelliJ/Junie-in-IDE shows _more_ than that, and it does so through a different
 API: Grazie's **QuotaAPI**, not `/auth/test`. The relevant classes:
 
 | What                    | Where                                                                                                              |
-|-------------------------|--------------------------------------------------------------------------------------------------------------------|
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | API definitions (paths) | `ai/grazie/api/gateway/api/QuotaAPI.class` in `ml-llm/lib/modules/intellij.ml.llm.libraries.grazie.cloud.jar`      |
 | Client                  | `ai/grazie/api/gateway/client/api/QuotaAPIClient.class` (same jar)                                                 |
 | Response models         | `ai/grazie/quota/Quota.class`, `QuotaDetails`, `QuotaRefill`, `QuotaTariff` in `ej/lib/model-quota-jvm-*.jar`      |
@@ -252,7 +252,7 @@ Junie itself avoids this by sending OpenAI requests through the **OpenAI Respons
 API** (`/v1/responses`). The selection logic lives in:
 
 | What                                        | Class path                                                                                                  |
-|---------------------------------------------|-------------------------------------------------------------------------------------------------------------|
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | API selection (Responses vs ChatCompletion) | `com/intellij/ml/llm/matterhorn/llm/ModelParametersExKt` (`getOpenAIApi`, `getSupportedApi`)                |
 | Client factory                              | `com/intellij/ml/llm/matterhorn/core/llm/google/OpenAICompatibleClientProvider` (`getClient`)               |
 | Responses request/response                  | `com/intellij/ml/llm/matterhorn/core/llm/openai/responses/OpenAIResponsesClient` + `OpenAIResponsesRequest` |
@@ -380,7 +380,7 @@ native provider phrasing that Pi already knows.
 Verified 2026-07-28 against the live backend, all four families:
 
 | Model                   | HTTP | Upstream error message                                                                   | Matching pi pattern                         |
-|-------------------------|------|------------------------------------------------------------------------------------------|---------------------------------------------|
+| ----------------------- | ---- | ---------------------------------------------------------------------------------------- | ------------------------------------------- |
 | `openai-gpt-5-2`        | 400  | `Your input exceeds the context window of this model.` (`code: context_length_exceeded`) | `/exceeds the context window/i`             |
 | `grok-4-5`              | 400  | `This model's maximum prompt length is 500000 but the request contains 700207 tokens.`   | `/maximum prompt length is \d+/i`           |
 | `claude-sonnet-4-6`     | 400  | `prompt is too long: 1300025 tokens > 1000000 maximum`                                   | `/prompt is too long/i`                     |
@@ -409,18 +409,16 @@ When updating to a new Junie CLI version:
 
 1. Download the new release ZIP or extract from npm package
 2. Extract the JAR and run the decompile commands above
-3. Compare model lists — add new models to `GRAZIE_MODELS` in `src/core/models.ts`
-4. For new OpenAI/Grok models, add the ID mapping to `OPENAI_MODEL_MAP` / `GROK_MODEL_MAP` in `src/core/server.ts`
-   (Gemini IDs need no mapping — they are used verbatim)
-5. Update the `Grazie-Agent` version in `src/core/server.ts`
-6. Check if OAuth config or API endpoints changed (unlikely but worth verifying)
-7. Verify OpenAI models still use `api: "openai-responses"` and that `RESPONSES_ALLOWED` (in `src/core/server.ts`) still
-   matches the upstream `CreateResponsePayload` schema
+3. Compare model lists — add new models to `GRAZIE_MODELS` in `src/core/models.ts` (with `upstreamId` if different from the bridge ID; Gemini and Claude IDs match verbatim)
+4. Update the `GRAZIE_AGENT` version in `src/core/grazie-api.ts`
+5. Check if OAuth config or API endpoints changed (unlikely but worth verifying)
+6. Verify OpenAI models still use `api: "openai-responses"` and that `RESPONSES_ALLOWED` (in `src/core/grazie-api.ts`) still matches the upstream `CreateResponsePayload` schema
 
 ## Version History
 
 | Bridge update  | Junie CLI version  | Changes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-|----------------|--------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| -------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-04     | v26.11.4 / 4292.1  | Added `openai-gpt-6-2-astra` (gpt-6.2-astra) and `openai-gpt-6-2-sol` (gpt-6.2-sol): 1M context, 32k max tokens, OpenAI Responses API with reasoning effort.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | 2026-12-02 (3) | v26.11.4 (release) | Catalog follow-up to the first `/junie test` run: removed `gemini-3.6-flash` (404 `Model not found for tag` — gone from the live backend, the llm24.net catalog, and the new CLI's `LLM.class`/`ModelOption$Specific` alike) and added `gemini-4-neon` (live 200 on the Vertex route, verified with a full answer; 1,048,576 context per bytecode, prices 0.25 / 1.5 / 0.025).                                                                                                                                                                                                                                                                                                                                                                                                     |
 | 2026-12-02 (2) | v26.11.4 (release) | Added `/junie test` — `GET /junie/test` on the bridge probes every registered model in parallel with one minimal prompt (`Reply with the single word: ok`, 16 output tokens, no streaming) via the same routes/headers a real request would use; per-family payload (Responses/messages/generateContent), per-request 20 s timeout, auth from the request header or the cached `lastAuthHeader`. A full sweep costs a few credits and takes ~4 s wall time. First run found `gemini-3.6-flash` dead upstream (404 `Model not found for tag`).                                                                                                                                                                                                                                      |
 | 2026-12-02     | v26.11.4 (release) | Removed `junie-lite` — the free Qwen vLLM route is dead (`Model not found for tag: Qwen/Qwen3.6-27B-FP8`). The CLI now defines Lite as `GPT_6_LUNA.servedAs("junie-lite/gpt-6-luna")` on `/v1/responses`, but the wire-name 404s and `gpt-6-luna` reached with a subscription token bills credits regardless of `X-Forced-License-Free` — the free entitlement is not reachable with the bridge's OAuth token.                                                                                                                                                                                                                                                                                                                                                                     |

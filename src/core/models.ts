@@ -17,6 +17,7 @@ type GrazieModel = {
   reasoning: boolean
   contextWindow: number
   maxTokens: number
+  upstreamId?: string
   // Omitted: pi's default for that API. A null level is unsupported, not the default.
   thinkingLevelMap?: ThinkingLevelMap
 }
@@ -51,18 +52,20 @@ const GRAZIE_MODELS: GrazieModel[] = [
   { id: 'claude-fable-5-2', reasoning: true, contextWindow: 1000000, maxTokens: 128000 },
 
   // OpenAI: passthrough via ingrazzio-cloud-prod /v1/responses (OpenAI Responses API)
-  {id: 'openai-gpt-5-6-luna', reasoning: true, contextWindow: 1000000, maxTokens: 32768, thinkingLevelMap: OPEN_AI_THINKING},
-  {id: 'openai-gpt-5-6-terra', reasoning: true, contextWindow: 1000000, maxTokens: 32768, thinkingLevelMap: OPEN_AI_THINKING},
-  {id: 'openai-gpt-5-6-sol', reasoning: true, contextWindow: 1000000, maxTokens: 32768, thinkingLevelMap: OPEN_AI_THINKING},
-  {id: 'openai-gpt-6-astra', reasoning: true, contextWindow: 1000000, maxTokens: 32768, thinkingLevelMap: OPEN_AI_THINKING},
-  {id: 'openai-gpt-6-luna', reasoning: true, contextWindow: 1000000, maxTokens: 32768, thinkingLevelMap: OPEN_AI_THINKING},
-  {id: 'openai-gpt-6-sol', reasoning: true, contextWindow: 1000000, maxTokens: 32768, thinkingLevelMap: OPEN_AI_THINKING},
-  {id: 'openai-gpt-6-1-sol', reasoning: true, contextWindow: 1000000, maxTokens: 32768, thinkingLevelMap: OPEN_AI_THINKING},
-  {id: 'openai-gpt-6-1-terra', reasoning: true, contextWindow: 1050000, maxTokens: 32768, thinkingLevelMap: OPEN_AI_THINKING},
+  { id: 'openai-gpt-5-6-luna', upstreamId: 'gpt-5.6-luna', reasoning: true, contextWindow: 1000000, maxTokens: 32768, thinkingLevelMap: OPEN_AI_THINKING },
+  { id: 'openai-gpt-5-6-terra', upstreamId: 'gpt-5.6-terra', reasoning: true, contextWindow: 1000000, maxTokens: 32768, thinkingLevelMap: OPEN_AI_THINKING },
+  { id: 'openai-gpt-5-6-sol', upstreamId: 'gpt-5.6-sol', reasoning: true, contextWindow: 1000000, maxTokens: 32768, thinkingLevelMap: OPEN_AI_THINKING },
+  { id: 'openai-gpt-6-astra', upstreamId: 'gpt-6-astra', reasoning: true, contextWindow: 1000000, maxTokens: 32768, thinkingLevelMap: OPEN_AI_THINKING },
+  { id: 'openai-gpt-6-2-astra', upstreamId: 'gpt-6.2-astra', reasoning: true, contextWindow: 1000000, maxTokens: 32768, thinkingLevelMap: OPEN_AI_THINKING },
+  { id: 'openai-gpt-6-luna', upstreamId: 'gpt-6-luna', reasoning: true, contextWindow: 1000000, maxTokens: 32768, thinkingLevelMap: OPEN_AI_THINKING },
+  { id: 'openai-gpt-6-sol', upstreamId: 'gpt-6-sol', reasoning: true, contextWindow: 1000000, maxTokens: 32768, thinkingLevelMap: OPEN_AI_THINKING },
+  { id: 'openai-gpt-6-1-sol', upstreamId: 'gpt-6.1-sol', reasoning: true, contextWindow: 1000000, maxTokens: 32768, thinkingLevelMap: OPEN_AI_THINKING },
+  { id: 'openai-gpt-6-2-sol', upstreamId: 'gpt-6.2-sol', reasoning: true, contextWindow: 1000000, maxTokens: 32768, thinkingLevelMap: OPEN_AI_THINKING },
+  { id: 'openai-gpt-6-1-terra', upstreamId: 'gpt-6.1-terra', reasoning: true, contextWindow: 1050000, maxTokens: 32768, thinkingLevelMap: OPEN_AI_THINKING },
 
   // xAI: passthrough via ingrazzio-cloud-prod /v1/responses with X-LLM-Model: grok
-  { id: 'grok-4-6', reasoning: true, contextWindow: 500000, maxTokens: 32768, thinkingLevelMap: GROK_THINKING },
-  { id: 'grok-4-7', reasoning: true, contextWindow: 500000, maxTokens: 32768, thinkingLevelMap: GROK_THINKING },
+  { id: 'grok-4-6', upstreamId: 'grok-4.6', reasoning: true, contextWindow: 500000, maxTokens: 32768, thinkingLevelMap: GROK_THINKING },
+  { id: 'grok-4-7', upstreamId: 'grok-4.7', reasoning: true, contextWindow: 500000, maxTokens: 32768, thinkingLevelMap: GROK_THINKING },
 
   // Google: passthrough via the Vertex-style generateContent path with
   // X-LLM-Model: google. Unlike the other families these keep their upstream
@@ -80,6 +83,10 @@ const GRAZIE_MODELS: GrazieModel[] = [
 export const KNOWN_GRAZIE_MODELS: string[] = GRAZIE_MODELS.map((model) => model.id)
 
 const MODELS_BY_ID = new Map(GRAZIE_MODELS.map((model) => [model.id, model]))
+
+export function resolveUpstreamModelId(id: string): string {
+  return MODELS_BY_ID.get(id)?.upstreamId || id
+}
 
 type Compat = Model<Api>['compat']
 
