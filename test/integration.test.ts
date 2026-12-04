@@ -2,6 +2,8 @@
  * Integration tests for the /junie command: the real bridge, real stats and
  * real report chain, with MSW answering at the Grazie upstream. Everything
  * else about src/pi.ts is covered by the unit tests next to it.
+ *
+ * In order to limit the repetition, no snapshots are checked here.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setupServer } from 'msw/node'
@@ -60,28 +62,24 @@ describe('/junie command', () => {
   it('writes the report to stdout when there is no UI', async () => {
     running = await start()
     const writes: string[] = []
-    const stdoutSpy = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
       writes.push(String(chunk))
       return true
     })
-    try {
-      respondBalance(DOLLAR)
-      const ctx = createFakeCtx({ model: junieModel, statuses: running.statuses, apiKey: 'k' })
-      // modelRegistry is captured on session_start; /junie needs it for auth
-      running.fire({ type: 'session_start', reason: 'startup' }, ctx)
-      await waitForBalanceToBeFetched()
-      const command = running.pi.commands.get('junie')!
+    respondBalance(DOLLAR)
+    const ctx = createFakeCtx({ model: junieModel, statuses: running.statuses, apiKey: 'k' })
+    // modelRegistry is captured on session_start; /junie needs it for auth
+    running.fire({ type: 'session_start', reason: 'startup' }, ctx)
+    await waitForBalanceToBeFetched()
+    const command = running.pi.commands.get('junie')!
 
-      await command.handler(undefined, ctx)
+    await command.handler(undefined, ctx)
 
-      const out = writes.join('')
-      expect(out).toContain('Junie Bridge')
-      expect(out).toContain('**Balance:** $1.00 remaining')
-      expect(out).toContain('**License type:** `AIP`')
-      expect(out).toContain('**Models** (')
-    } finally {
-      stdoutSpy.mockRestore()
-    }
+    const out = writes.join('')
+    expect(out).toContain('Junie Bridge')
+    expect(out).toContain('**Balance:** $1.00 remaining')
+    expect(out).toContain('**License type:** `AIP`')
+    expect(out).toContain('**Models** (')
   })
 
   it('shows a placeholder overlay immediately, then swaps in the real report', async () => {
@@ -116,29 +114,6 @@ describe('chats reach Grazie through the bridge', () => {
   // The real chain pi client -> bridge -> forwarders -> Grazie. MSW answers
   // at Grazie and records: this is where routing headers, model-id rewrites
   // and payload sanitization are proven end to end.
-
-  /** Start the extension with a captured modelRegistry for the auth flow. */
-  async function startWithAuth(): Promise<Running> {
-    const r = await start()
-    // a non-Junie model captures modelRegistry without a balance fetch
-    r.fire(
-      { type: 'session_start', reason: 'startup' },
-      createFakeCtx({ model: otherModel, statuses: r.statuses, apiKey: 'k' }),
-    )
-    // the bridge's own localhost traffic must pass through to the real server
-    upstream.use(http.all(`http://localhost:${r.bridgePort}/*`, () => passthrough()))
-    return r
-  }
-
-  /** Post a chat to the bridge like a pi-ai client would. */
-  async function chat(r: Running, path: string, body: unknown): Promise<Response> {
-    return await fetch(`http://localhost:${r.bridgePort}${path}`, {
-      method: 'POST',
-      headers: { Authorization: 'Bearer k', 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    })
-  }
-
   it.each([
     {
       family: 'openai',
@@ -218,6 +193,28 @@ describe('chats reach Grazie through the bridge', () => {
     expect(res.headers.get('content-type')).toBe('text/event-stream')
     expect(await res.text()).toBe(chunks.join(''))
   })
+
+  /** Start the extension with a captured modelRegistry for the auth flow. */
+  async function startWithAuth(): Promise<Running> {
+    const r = await start()
+    // a non-Junie model captures modelRegistry without a balance fetch
+    r.fire(
+      { type: 'session_start', reason: 'startup' },
+      createFakeCtx({ model: otherModel, statuses: r.statuses, apiKey: 'k' }),
+    )
+    // the bridge's own localhost traffic must pass through to the real server
+    upstream.use(http.all(`http://localhost:${r.bridgePort}/*`, () => passthrough()))
+    return r
+  }
+
+  /** Post a chat to the bridge like a pi-ai client would. */
+  async function chat(r: Running, path: string, body: unknown): Promise<Response> {
+    return await fetch(`http://localhost:${r.bridgePort}${path}`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer k', 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  }
 })
 
 async function start(): Promise<Running> {
