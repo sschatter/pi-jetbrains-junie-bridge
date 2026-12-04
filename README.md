@@ -5,7 +5,10 @@ A [Pi](https://pi.dev/) extension that lets you use [JetBrains Junie](https://ju
 ## Install
 
 ```bash
+# from npm
 pi install npm:pi-jetbrains-junie-bridge
+# from github
+pi install git:github.com/sschatter/pi-jetbrains-junie-bridge
 ```
 
 Then inside `pi` run the `/login` command. Select `Use a subscription` and then `JetBrains Junie` to authenticate.
@@ -96,11 +99,9 @@ You can verify the active proxy with the `/junie` command inside Pi.
 
 The extension starts a local proxy server that translates between Pi and JetBrains' Grazie backend. On first use, you'll authenticate via JetBrains OAuth (browser-based PKCE flow).
 
-```
-┌─────────┐     ┌──────────────┐     ┌──────────────┐
-│   Pi    │────>│  pi-junie    │────>│ Junie/Grazie │
-│ agent   │     │  local proxy │     │   backend    │
-└─────────┘     └──────────────┘     └──────────────┘
+```mermaid
+flowchart LR
+    A["Pi<br/>agent"] --> B["pi-junie<br/>local proxy"] --> C["Junie/Grazie<br/>backend"]
 ```
 
 - OpenAI models (`openai-gpt-*`) are forwarded via `/v1/responses` (OpenAI Responses API) so reasoning effort works together with tool calls
@@ -111,29 +112,21 @@ The extension starts a local proxy server that translates between Pi and JetBrai
 
 ### Code layout
 
-```
-index.ts               entry point: re-exports src/pi.ts
-src/
-  pi.ts                plugin wiring: provider registration, OAuth adapter,
-                       status line, event handlers, /junie command
-  core/
-    errors.ts          shared failure text: cause-chain messages, upstream
-                       error bodies, and Result for fallible calls; no I/O
-    server.ts          the proxy's HTTP surface: routing, auth guard, JSON/SSE
-                       piping, error rendering; no Grazie knowledge
-    grazie-api.ts      the Junie/Grazie client: model-ID mapping, per-family
-                       headers, payload sanitization, chat forwarding, balance
-                       lookup and model probes (no HTTP-server imports)
-    models.ts          Grazie model catalogue and per-family routing rules
-                       (pi's types only, to describe the model config)
-    oauth.ts           JetBrains PKCE login + token refresh; pi.ts adapts
-                       LoginHandle/Credentials to pi's OAuth API
-    stats.ts           bridge statistics: balance, model list, health checks,
-                       report text; takes a Bridge handle (port + API-key
-                       resolver)
-  ui/
-    overlay.ts         dismissible overlay widget: markdown rendering, scrolling,
-                       live-updating report state
+```mermaid
+mindmap
+  root((pi-jetbrains-junie-bridge))
+    index.ts["index.ts<br/>entry point"]
+    src["src/"]
+      pi.ts["pi.ts<br/>extension wiring"]
+      core["core/<br/>zero pi dependencies"]
+        errors.ts["errors.ts<br/>shared failures & Result"]
+        server.ts["server.ts<br/>HTTP proxy surface"]
+        grazie-api.ts["grazie-api.ts<br/>Junie/Grazie client"]
+        models.ts["models.ts<br/>catalogue & routing"]
+        oauth.ts["oauth.ts<br/>PKCE login & refresh"]
+        stats.ts["stats.ts<br/>balance, reports & probes"]
+      ui["ui/"]
+        overlay.ts["overlay.ts<br/>report overlay widget"]
 ```
 
 The `core/` modules have no runtime dependency on pi. They take their
