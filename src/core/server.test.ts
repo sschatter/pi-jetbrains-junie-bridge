@@ -259,6 +259,37 @@ describe('chat routes', () => {
       expect(third.done).toBe(true)
     })
   })
+  describe('stream parameter handling', () => {
+    const streamCases = [
+      { name: 'omits stream: defaults to false', body: { model: 'claude-sonnet-5' }, isStream: false },
+      { name: 'explicit stream false', body: { model: 'claude-sonnet-5', stream: false }, isStream: false },
+      { name: 'explicit stream true', body: { model: 'claude-sonnet-5', stream: true }, isStream: true },
+    ]
+
+    it.each(streamCases)('$name', async ({ body, isStream }) => {
+      if (isStream) {
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode('data: {}\n\n'))
+            controller.close()
+          },
+        })
+        vi.mocked(forwardAnthropic).mockResolvedValueOnce(new Response(stream, { status: 200 }))
+      } else {
+        vi.mocked(forwardAnthropic).mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }))
+      }
+
+      const res = await fetch(`${base()}/v1/messages`, {
+        method: 'POST',
+        headers: AUTH,
+        body: JSON.stringify(body),
+      })
+
+      expect(res.status).toBe(200)
+      const expectedContentType = isStream ? 'text/event-stream' : 'application/json'
+      expect(res.headers.get('content-type')).toContain(expectedContentType)
+    })
+  })
 })
 
 describe('error mapping', () => {
@@ -299,6 +330,31 @@ describe('error mapping', () => {
       const body = (await res.json()) as { error: { message: string; type: string } }
       expect(body.error.type).toBe('invalid_json')
       expect(body.error.message).toContain('not json')
+    })
+  })
+
+  describe('rejects invalid payload shapes with 400', () => {
+    const invalidPayloadCases = [
+      { name: 'missing model', body: '{}', why: 'model property is required' },
+      { name: 'empty model', body: '{"model":""}', why: 'model must not be empty' },
+      { name: 'numeric model', body: '{"model":123}', why: 'model must be a string' },
+      { name: 'null payload', body: 'null', why: 'payload must be an object' },
+      { name: 'array payload', body: '[]', why: 'payload must be an object' },
+      { name: 'numeric payload', body: '123', why: 'payload must be an object' },
+      { name: 'string stream', body: '{"model":"claude-sonnet-5","stream":"true"}', why: 'stream must be a boolean' },
+      { name: 'numeric stream', body: '{"model":"claude-sonnet-5","stream":1}', why: 'stream must be a boolean' },
+    ]
+
+    it.each(invalidPayloadCases)('$name', async ({ body }) => {
+      const res = await fetch(`${base()}/v1/messages`, {
+        method: 'POST',
+        headers: AUTH,
+        body,
+      })
+
+      expect(res.status).toBe(400)
+      const resBody = (await res.json()) as { error: { message: string; type: string } }
+      expect(resBody.error.type).toBe('invalid_request')
     })
   })
 })

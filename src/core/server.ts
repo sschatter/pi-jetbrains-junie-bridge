@@ -2,6 +2,7 @@
 
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { ReadableStreamDefaultReader } from 'node:stream/web'
+import { z } from 'zod'
 import { extractErrorMessage, upstreamErrorDetail } from './errors'
 import { KNOWN_GRAZIE_MODELS } from './models'
 import {
@@ -9,6 +10,7 @@ import {
   forwardAnthropic,
   forwardGoogle,
   forwardResponses,
+  modelPayloadSchema,
   probeAllModels,
   UnsupportedModelError,
   type ModelPayload,
@@ -76,7 +78,7 @@ async function handleResponses(req: IncomingMessage, res: ServerResponse) {
   try {
     const auth = requireAuth(req)
     const payload = await readPayload(req)
-    await pipeUpstream(await forwardResponses(payload, auth), res, Boolean(payload.stream))
+    await pipeUpstream(await forwardResponses(payload, auth), res, payload.stream)
   } catch (e) {
     sendError(res, e)
   }
@@ -86,7 +88,7 @@ async function handleMessages(req: IncomingMessage, res: ServerResponse) {
   try {
     const auth = requireAuth(req)
     const payload = await readPayload(req)
-    await pipeUpstream(await forwardAnthropic(payload, auth), res, Boolean(payload.stream))
+    await pipeUpstream(await forwardAnthropic(payload, auth), res, payload.stream)
   } catch (e) {
     sendError(res, e)
   }
@@ -181,6 +183,13 @@ class MalformedJsonError extends Error {
   }
 }
 
+/** Request payload violates the expected schema. */
+class InvalidPayloadError extends Error {
+  constructor(message: string) {
+    super(message)
+  }
+}
+
 /** Google route path does not match the /models/<id>:<method> shape. */
 class UnsupportedGooglePathError extends Error {
   constructor(pathname: string) {
@@ -201,7 +210,7 @@ function sendError(res: ServerResponse, e: unknown): void {
     sendJson(res, 404, { error: { message: e.message, type: 'not_found' } })
     return
   }
-  if (e instanceof UnsupportedModelError) {
+  if (e instanceof InvalidPayloadError || e instanceof UnsupportedModelError) {
     sendJson(res, 400, { error: { message: e.message, type: 'invalid_request' } })
     return
   }
@@ -245,12 +254,17 @@ function readBody(req: IncomingMessage): Promise<string> {
 /** Read and parse the JSON request body. */
 async function readPayload(req: IncomingMessage): Promise<ModelPayload> {
   const body = await readBody(req)
-  // TODO: potentially unsafe, maybe use zod?
+  let json: unknown
   try {
-    return JSON.parse(body) as ModelPayload
+    json = JSON.parse(body)
   } catch {
     throw new MalformedJsonError(body)
   }
+  const result = modelPayloadSchema.safeParse(json)
+  if (!result.success) {
+    throw new InvalidPayloadError(z.prettifyError(result.error))
+  }
+  return result.data
 }
 
 function getGoogleRequestParams(url: URL) {

@@ -16,7 +16,13 @@ const GRAZIE_AGENT = '{"name":"junie:cli","version":"26.11.4"}'
 
 type Headers = Record<string, string>
 type JsonRecord = Record<string, unknown>
-export type ModelPayload = JsonRecord & { model: string }
+
+export const modelPayloadSchema = z.looseObject({
+  model: z.string().min(1),
+  stream: z.boolean().default(false),
+})
+
+export type ModelPayload = z.infer<typeof modelPayloadSchema>
 
 export type ModelTestResult = {
   id: string
@@ -194,7 +200,7 @@ const RESPONSES_ALLOWED = new Set([
 ])
 
 function sanitizeResponses(payload: ModelPayload): JsonRecord {
-  const safe: ModelPayload = { model: payload.model }
+  const safe: JsonRecord = { model: payload.model }
   for (const [k, v] of Object.entries(payload)) {
     if (RESPONSES_ALLOWED.has(k)) safe[k] = v
   }
