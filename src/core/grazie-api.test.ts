@@ -34,7 +34,7 @@ describe('forwardResponses', () => {
       }),
     )
 
-    const res = await forwardResponses({ model: 'openai-gpt-6-sol', input: [] }, AUTH)
+    const res = await forwardResponses({ model: 'openai-gpt-6-sol', input: [], stream: false }, AUTH)
 
     expect(res.status).toBe(200)
     expect(seen['x-llm-model']).toBe('openai')
@@ -57,6 +57,7 @@ describe('forwardResponses', () => {
       temperature: 0.7,
       service_tier: 'auto',
       max_output_tokens: 4096,
+      stream: false,
     }
 
     await forwardResponses(payload, AUTH)
@@ -92,7 +93,7 @@ describe('forwardResponses', () => {
         }),
       )
 
-      await forwardResponses({ model, input: [] }, AUTH)
+      await forwardResponses({ model, input: [], stream: false }, AUTH)
 
       expect(seen['model']).toBe(resolved)
     })
@@ -107,7 +108,7 @@ describe('forwardResponses', () => {
       }),
     )
 
-    await forwardResponses({ model: 'grok-4-6', input: [] }, AUTH)
+    await forwardResponses({ model: 'grok-4-6', input: [], stream: false }, AUTH)
 
     expect(seen['x-llm-model']).toBe('grok')
   })
@@ -115,7 +116,7 @@ describe('forwardResponses', () => {
   it('rejects models of the wrong family', async () => {
     server.use(http.post(responsesEndpoint, () => new HttpResponse(null, { status: 500 })))
 
-    const call = forwardResponses({ model: 'claude-sonnet-5', messages: [] }, AUTH)
+    const call = forwardResponses({ model: 'claude-sonnet-5', messages: [], stream: false }, AUTH)
 
     await expect(call).rejects.toThrow(UnsupportedModelError)
     await expect(call).rejects.toThrow('/v1/responses')
@@ -139,6 +140,7 @@ describe('forwardAnthropic', () => {
       messages: [{ role: 'user', content: 'hi' }],
       max_tokens: 1024,
       system: [{ type: 'text', text: 'You are a tool.', cache_control: { type: 'ephemeral', ttl: '1h' } }],
+      stream: false,
     }
 
     await forwardAnthropic(payload, AUTH)
@@ -157,7 +159,7 @@ describe('forwardAnthropic', () => {
   })
 
   it('rejects models of the wrong family', async () => {
-    const call = forwardAnthropic({ model: 'openai-gpt-6-sol', input: [] }, AUTH)
+    const call = forwardAnthropic({ model: 'openai-gpt-6-sol', input: [], stream: false }, AUTH)
 
     await expect(call).rejects.toThrow(UnsupportedModelError)
     await expect(call).rejects.toThrow('/v1/messages')
@@ -382,7 +384,7 @@ describe('sanitization properties', () => {
         }),
       )
 
-      await forwardResponses({ ...fields, model }, AUTH)
+      await forwardResponses({ stream: false, ...fields, model }, AUTH)
 
       const keys = Object.keys(sent!)
 
@@ -416,7 +418,7 @@ describe('sanitization properties', () => {
         }),
       )
 
-      await forwardAnthropic({ ...fields, model }, AUTH)
+      await forwardAnthropic({ stream: false, ...fields, model }, AUTH)
 
       const keys = Object.keys(sent!)
       // no leaks: only allow-listed keys (model is rewritten separately)
