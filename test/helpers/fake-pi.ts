@@ -56,6 +56,7 @@ function createFakePi(): FakePi {
 export function createFakeCtx(overrides: {
   model?: { provider?: string }
   hasUI?: boolean
+  mode?: ExtensionContext['mode']
   statuses?: StatusLog
   apiKey?: string
   ui?: Partial<ExtensionContext['ui']>
@@ -64,6 +65,7 @@ export function createFakeCtx(overrides: {
   return {
     model: overrides.model,
     hasUI: overrides.hasUI ?? false,
+    mode: overrides.mode ?? 'tui',
     modelRegistry: {
       getApiKeyForProvider: (provider: string) => Promise.resolve(provider === 'junie' ? overrides.apiKey : undefined),
     },

@@ -392,6 +392,17 @@ describe('/junie command dispatch', () => {
     expect(vi.mocked(showOverlay).mock.calls[0][1].markdown).toBe('report-markdown')
   })
 
+  it('notifies the report in RPC mode instead of opening a TUI overlay', async () => {
+    running = await startExtension()
+    const notify = vi.fn()
+    const ctx = createFakeCtx({ hasUI: true, mode: 'rpc', statuses: running.statuses, ui: { notify } })
+
+    await running.pi.commands.get('junie')!.handler(undefined, ctx)
+
+    expect(notify).toHaveBeenCalledWith('report-markdown', 'info')
+    expect(vi.mocked(showOverlay)).not.toHaveBeenCalled()
+  })
+
   it('writes the report to stdout when there is no UI', async () => {
     running = await startExtension()
     vi.mocked(showOverlay).mockClear()
