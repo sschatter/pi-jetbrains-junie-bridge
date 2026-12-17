@@ -126,36 +126,44 @@ describe('forwardResponses', () => {
 describe('forwardAnthropic', () => {
   const messagesEndpoint = `${UPSTREAM}/v1/messages`
 
-  it('posts with anthropic headers and sanitizes system blocks', async () => {
-    const seen: Record<string, unknown> = {}
-    server.use(
-      http.post(messagesEndpoint, async ({ request }) => {
-        seen['x-llm-model'] = request.headers.get('x-llm-model')
-        seen['body'] = await request.json()
-        return HttpResponse.json({})
-      }),
-    )
-    const payload = {
-      model: 'claude-sonnet-5',
-      messages: [{ role: 'user', content: 'hi' }],
-      max_tokens: 1024,
-      system: [{ type: 'text', text: 'You are a tool.', cache_control: { type: 'ephemeral', ttl: '1h' } }],
-      stream: false,
-    }
+  describe('posts with anthropic headers and sanitizes system blocks', () => {
+    it.each([
+      { system: 'BLEGH', expected: 'BLEGH', why: 'not an array, just pass through' },
+      { system: ['foo', true], expected: ['foo', true], why: 'array with garbage, just pass through' },
+      {
+        system: [{ cache_control: { type: 'ephemeral', ttl: true }, foo: 'bar' }],
+        expected: [{ cache_control: { type: 'ephemeral' }, foo: 'bar' }],
+        why: 'cache_control reduced to type, anything else just passed through',
+      },
+    ])('$why', async ({ system, expected }) => {
+      const seen: Record<string, unknown> = {}
+      server.use(
+        http.post(messagesEndpoint, async ({ request }) => {
+          seen['x-llm-model'] = request.headers.get('x-llm-model')
+          seen['body'] = await request.json()
+          return HttpResponse.json({})
+        }),
+      )
+      const payload = {
+        model: 'claude-sonnet-5',
+        messages: [{ role: 'user', content: 'hi' }],
+        max_tokens: 1024,
+        stream: false,
+        system,
+      }
 
-    await forwardAnthropic(payload, AUTH)
+      await forwardAnthropic(payload, AUTH)
 
-    expect(seen['x-llm-model']).toBe('anthropic')
+      expect(seen['x-llm-model']).toBe('anthropic')
 
-    const body = seen['body'] as Record<string, unknown>
+      const body = seen['body'] as Record<string, unknown>
 
-    // allow-listed fields survive untouched
-    expect(body.messages).toEqual([{ role: 'user', content: 'hi' }])
-    expect(body.max_tokens).toBe(1024)
-    // cache_control is reduced to its type; the upstream schema is strict
-    const system = body.system as Array<{ cache_control?: { type: string }; ttl?: string }>
-    expect(system[0].cache_control).toEqual({ type: 'ephemeral' })
-    expect(system[0].ttl).toBeUndefined()
+      // allow-listed fields survive untouched
+      expect(body.messages).toEqual([{ role: 'user', content: 'hi' }])
+      expect(body.max_tokens).toBe(1024)
+      // cache_control is reduced to its type; the upstream schema is strict
+      expect(body.system).toEqual(expected)
+    })
   })
 
   it('rejects models of the wrong family', async () => {
@@ -387,10 +395,9 @@ describe('sanitization properties', () => {
       await forwardResponses({ stream: false, ...fields, model }, AUTH)
 
       const keys = Object.keys(sent!)
-
       // no leaks: only allow-listed keys (model is rewritten separately)
       for (const k of keys) {
-        expect(RESPONSES_FIELDS.has(k) || k === 'model').toBe(true)
+        expect(RESPONSES_FIELDS.has(k) || k === 'model', `key: ${k}`).toBe(true)
       }
       // no drops: every allow-listed field from the payload survived with its value.
       // The comparison is on the JSON round-trip, matching what the wire carries:
@@ -423,7 +430,7 @@ describe('sanitization properties', () => {
       const keys = Object.keys(sent!)
       // no leaks: only allow-listed keys (model is rewritten separately)
       for (const k of keys) {
-        expect(ANTHROPIC_FIELDS.has(k)).toBe(true)
+        expect(ANTHROPIC_FIELDS.has(k), `key: ${k}`).toBe(true)
       }
       // no drops: same JSON round-trip comparison as above
       for (const [k, v] of Object.entries(fields)) {

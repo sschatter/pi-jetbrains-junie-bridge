@@ -115,6 +115,11 @@ export default async function (pi: ExtensionAPI) {
         return
       }
 
+      if (ctx.mode !== 'tui') {
+        ctx.ui.notify(await pending, 'info')
+        return
+      }
+
       const report = createLiveReport(buildPlaceholderReport(bridge, isTest))
       void pending.then((markdown) => report.set(markdown)).finally(() => void syncStatus(ctx))
 
